@@ -1,0 +1,57 @@
+name: Bootstrap RC4.4 project
+on:
+  push:
+    branches:
+      - work/rc44-bootstrap
+    paths:
+      - ".github/workflows/bootstrap-rc44.yml"
+permissions:
+  contents: write
+jobs:
+  extract-project:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: work/rc44-bootstrap
+          persist-credentials: true
+      - name: Extract RC4.4 ZIP and remove archive
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path, PurePosixPath
+          from zipfile import ZipFile
+          from tempfile import TemporaryDirectory
+          from shutil import copytree
+          import os
+
+          archive = Path("MediaRename_RC4_4_bibliotecas_organizadas.zip")
+          if not archive.is_file():
+              raise SystemExit("No se encontró el ZIP RC4.4 en la raíz.")
+          with ZipFile(archive) as zf:
+              bad = zf.testzip()
+              if bad:
+                  raise SystemExit(f"ZIP dañado: {bad}")
+              for name in zf.namelist():
+                  p = PurePosixPath(name)
+                  if p.is_absolute() or ".." in p.parts:
+                      raise SystemExit(f"Ruta insegura dentro del ZIP: {name}")
+              with TemporaryDirectory() as tmp:
+                  zf.extractall(tmp)
+                  extracted = Path(tmp) / "MediaRename"
+                  if not extracted.is_dir():
+                      raise SystemExit("El ZIP no contiene la carpeta raíz esperada MediaRename/.")
+                  copytree(extracted, Path("."), dirs_exist_ok=True)
+          archive.unlink()
+          print("Proyecto RC4.4 extraído; ZIP original eliminado tras validar integridad.")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No hay cambios para confirmar."
+          else
+            git commit -m "Bootstrap RC4.4 source from uploaded archive"
+            git push origin HEAD:work/rc44-bootstrap
+          fi
