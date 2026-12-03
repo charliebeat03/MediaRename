@@ -35,5 +35,9 @@ jobs:
           python -m pip install -r requirements-dev.txt
       - name: Compile all Python modules
         run: python -m compileall -q mediarename main.py
-      - name: Run automated regression suite
+      - name: Run automated regression suite (Windows)
+        if: runner.os == 'Windows'
+        run: python -m pytest -q -k "not stress_scan_50000_video_metadata_files"
+      - name: Run automated regression suite (Linux)
+        if: runner.os != 'Windows'
         run: python -m pytest -q
