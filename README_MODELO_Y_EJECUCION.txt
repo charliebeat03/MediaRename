@@ -1,55 +1,46 @@
-MEDIARENAME RC4.4.1 - INSTRUCCIONES DE ESTA ENTREGA
+MEDIARENAME 1.0.0 RC4.2 - INSTRUCCIONES
 
-1) INICIAR EL PROGRAMA
-   Ejecuta ejecutar_mediarename.bat.
-   En el primer inicio realiza una limpieza inicial de la base SQLite, guardando
-   una copia de seguridad en %LOCALAPPDATA%\MediaRename\backups. La limpieza es
-   de una sola vez: los siguientes inicios conservan el historial, alias,
-   correcciones y preferencias que vayas generando.
-   El BAT instala PyQt5 si hace falta y después abre MediaRename.
+1) USAR LA VERSION PORTABLE
+   Abre la carpeta MediaRename y ejecuta:
+     Media Rename.exe
+   No necesitas instalar Python, PyQt5, PyInstaller ni dependencias de IA.
+   Mantén juntos el EXE y todos los archivos internos de esa carpeta.
 
-2) DONDE COPIAR EL MODELO DE GOOGLE COLAB
-   Solo copia el ZIP que descarga Colab, sin descomprimir, dentro de la carpeta
-   "modelo" que está junto a main.py:
+2) CREAR EL EJECUTABLE DESDE EL CODIGO
+   En Windows 10/11 x64 con Python 3.12, ejecuta:
+     crear_ejecutable_windows.bat
+   El BAT crea .venv-build, instala las herramientas de compilación, ejecuta
+   las pruebas y genera:
+     dist\MediaRename\Media Rename.exe
+   Distribuye la carpeta MediaRename completa, no solo el EXE.
 
-     MediaRename\modelo\mediarename_hybrid_training_bundle.zip
+3) MODELO ADAPTATIVO LOCAL
+   MediaRename incluye un modelo ligero de similitud de títulos y un pequeño
+   catálogo semilla. No descarga pesos ni requiere Internet o paquetes ML.
+   Cada identificación que confirmes se guarda en SQLite; los alias que
+   añadas también se convierten en ejemplos para futuros análisis.
+   El modelo propone candidatos, pero nunca autoriza movimientos por sí solo.
+   No es un catálogo universal: aprende gradualmente con las correcciones de
+   tu propia biblioteca.
 
-   En el siguiente inicio, ejecutar_mediarename.bat instala las dependencias
-   opcionales si faltan y la aplicación extrae los artefactos automáticamente.
-   No reemplaces ningún archivo del código fuente ni cambies configuraciones.
+4) CONFIGURACION
+   En la pantalla principal selecciona:
+     - Mis vídeos: carpeta que contiene las series y novelas.
+     - Guardar en: destino de la biblioteca. Es opcional.
+   En Preferencias verás una explicación y una vista previa de cada plantilla.
+   Los valores iniciales ya están preparados para series y novelas.
 
-   El paquete también conserva catálogos, aliases, episodios, licencias e informes.
-   Para el motor de búsqueda son necesarios al menos:
-     mediarename_vectorizer.joblib
-     mediarename_title_index.npz
-     mediarename_training_index.parquet
-     mediarename_collections.csv
+5) MEDIARENAME REVISAR
+   Los vídeos dudosos aparecen en la bandeja MediaRename Revisar.
+   Selecciona uno, corrige el título, el tipo, la temporada y el número de
+   episodio/capítulo y pulsa "Guardar corrección y aprender".
+   La revisión guarda metadatos y aprendizaje local; no mueve el archivo
+   original desde esa pantalla. Los vídeos desconocidos o ambiguos permanecen
+   en su ubicación original hasta que exista una identificación confirmada.
 
-   Si no copias el modelo, la aplicación funciona con su motor determinista.
-   Si el ZIP está dañado o incompleto, la app sigue funcionando sin el modelo.
-   Las sugerencias del modelo siempre requieren confirmación manual y nunca
-   autorizan movimientos por sí solas.
-
-3) CAPÍTULOS FALTANTES
-   El informe ahora queda limitado a las series/temporadas y novelas que tengan
-   episodios identificados en la operación que acaba de ejecutarse. Si se
-   seleccionan Banshee T3 y T4, no se informa T2 aunque exista un total esperado
-   o registros antiguos de T2 en SQLite. Se detectan huecos desde el episodio 1
-   hasta el máximo encontrado; no se inventa un total final.
-
-4) HD / FULL HD
-   HD y Full HD se eliminan como calificadores técnicos del título, de modo que
-   "Banshee HD T3 CAP 02" y "Banshee T3 CAP 01" se reconocen bajo la misma serie
-   y temporada. No se crea una carpeta HD independiente.
-   Esta versión no inspecciona todavía la resolución real del flujo de vídeo:
-   el nombre/extensión no bastan para certificarla.
-
-5) PRUEBAS
-   Ejecuta verificar_pruebas_pre_ui.bat o:
-     py -3.12 -m pytest -q
-
-6) SEGURIDAD DE ARCHIVOS
-   Solo se mueven vídeos identificados con seguridad como series o novelas, o
-   cuya identificación haya sido confirmada manualmente. Los vídeos desconocidos
-   o ambiguos permanecen en su ubicación original, sin renombrarse ni moverse.
-   Los archivos que sí se identifican se renombran según la plantilla configurada.
+6) SEGURIDAD Y DATOS
+   La base de datos se guarda en:
+     %LOCALAPPDATA%\MediaRename\mediarename.db
+   El historial, las preferencias, los alias y el aprendizaje se conservan.
+   No elimines esa carpeta si quieres mantener tus correcciones.
+   MediaRename no sobrescribe archivos existentes.
