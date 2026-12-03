@@ -1,3 +1,16 @@
+## 1.0.0rc4.post2 — RC4.2 (modelo local, UX y empaquetado)
+
+- Sustituido el cargador opcional de artefactos Colab por un modelo adaptativo ligero integrado en el código.
+- El modelo utiliza un catálogo semilla y aprende alias/correcciones confirmadas en SQLite, sin Internet ni dependencias ML.
+- Las sugerencias siguen siendo revisables y nunca autorizan movimientos automáticos.
+- Preferencias rediseñadas con explicaciones y vista previa de plantillas.
+- Centro de revisión renombrado visualmente a **MediaRename Revisar**, con explicación de cada campo y ejemplo práctico.
+- Versión visible en el pie de la ventana.
+- El empaquetado genera `dist/MediaRename/Media Rename.exe`; el equipo de destino no necesita Python ni instalar dependencias.
+- GitHub Actions construye y publica el artefacto portable Windows x64 después de pasar las pruebas.
+
+---
+
 # MediaRename — Registro de cambios
 
 ## 1.0.0rc4.post1 — RC4.4.1 (mantenimiento y regresiones)
