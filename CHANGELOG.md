@@ -1,4 +1,19 @@
-# MediaRename RC4.2
+# MediaRename — Registro de cambios
+
+## 1.0.0rc4.post1 — RC4.4.1 (mantenimiento y regresiones)
+
+- La base de trabajo es RC4.4 y se conservan su interfaz, barra ondulada, brillo de estado y flujo de cancelación.
+- Los marcadores explícitos de temporada/episodio se renombran mediante las plantillas canónicas.
+- Se vuelven a escanear las rutas registradas para reparar nombres o ubicaciones incorrectos.
+- Los vídeos no reconocidos con seguridad como serie o novela permanecen en su ubicación, sin movimientos ni renombrados.
+- Se preserva SQLite y se eliminó el reinicio destructivo del BAT.
+- Se reconocen variantes de carpetas de temporada, se detectan colisiones case-insensitive y se protegen los números de episodio/capítulo no válidos.
+- Se añadieron regresiones de cancelación, clasificación, aliases, renombrado, bibliotecas y pruebas Qt offscreen.
+- GitHub Actions valida Ubuntu y Windows; Linux ejecuta el estrés completo y Windows una carga reducida representativa.
+
+---
+
+# Historial anterior
 
 - Barra de progreso ondulada horizontal con avance real.
 - Efecto de brillo que recorre el texto de estado.
