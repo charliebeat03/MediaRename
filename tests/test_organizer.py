@@ -250,7 +250,7 @@ def test_unlink_failure_marks_both_paths_for_review_without_losing_data(tmp_path
     monkeypatch.setattr(Path, 'unlink', blocked_unlink)
     moved, errors = Organizer(db).execute(Organizer(db).build_plan(job))
     assert moved == 0 and errors
-    destination = tmp_path / 'library' / 'Show' / 'Show T1' / 'Show S01E03.mkv'
+    destination = tmp_path / 'library' / 'Show' / 'Show T1' / '03-Show T1.mkv'
     assert source.exists() and destination.exists()
     assert source.read_bytes() == destination.read_bytes() == b'video-fixture'
     operation = db.list_file_operations()[0]
