@@ -600,3 +600,36 @@ def test_destination_collisions_are_detected_case_insensitively_for_windows(tmp_
     plan = Organizer(db).build_plan(job)
     assert len(plan) == 2
     assert all(item.category == 'conflicto' for item in plan)
+
+
+def test_existing_season_folder_named_temporada_is_reused(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    source = tmp_path / 'banshee 3x09.mkv'
+    source.write_bytes(b'episode')
+    library = tmp_path / 'library'
+    existing = library / 'Banshee' / 'Temporada 3'
+    existing.mkdir(parents=True)
+    info = Identification(str(source), 'Banshee', 3, 9, 'series', 'NxN', 96, 'auto_candidate')
+    job, _ = _scan(db, tmp_path, source.name, info, destination=library)
+    plan = Organizer(db).build_plan(job)
+    assert len(plan) == 1
+    assert Path(plan[0].destination).parent == existing
+    assert Path(plan[0].destination).name == '09-Banshee T3.mkv'
+
+
+def test_already_organized_file_in_season_alias_is_skipped(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    library = tmp_path / 'library'
+    existing = library / 'Banshee' / 'Season 3'
+    existing.mkdir(parents=True)
+    source = existing / '09-Banshee T3.mkv'
+    source.write_bytes(b'episode')
+    job = db.start_scan(str(library), str(library))
+    video = VideoFile(str(source), source.name, source.suffix, source.stat().st_size, '2026-01-01T00:00:00+00:00')
+    db.store_scan(job, [video], [])
+    info = Identification(str(source), 'Banshee', 3, 9, 'series', 'canonical_series', 99, 'auto_candidate')
+    db.save_identifications(job, [info])
+    db.finish_scan(job, 1, 'completed')
+    organizer = Organizer(db)
+    assert organizer.build_plan(job) == []
+    assert organizer.skipped_already_organized == 1
