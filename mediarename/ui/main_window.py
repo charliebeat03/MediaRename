@@ -141,6 +141,8 @@ class OrganizeWorker(QThread):
             job=self.db.start_scan(self.source,self.destination)
             if self.cancel_event.is_set(): raise ScanCancelled()
             self.progress.emit(2,'Buscando vídeos…')
+            # No excluir rutas solo porque SQLite las marque como organizadas:
+            # cada ejecución debe poder reparar archivos cuyo nombre/ruta quedó mal.
             result=self.scanner.scan(self.source,self.cancel_event,
                 lambda n:self.progress.emit(min(30,3+n//100),f'Analizando nombres… {n:,} elementos revisados'),
                 excluded)
