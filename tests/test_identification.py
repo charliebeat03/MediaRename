@@ -196,3 +196,11 @@ def test_zero_padded_episode_prefix_is_removed_without_corrupting_numeric_title(
     numeric_title = identify('/tmp/1899 S01E01.mkv')
     assert numeric_title.title == '1899'
     assert numeric_title.season == 1 and numeric_title.episode == 1
+
+
+def test_zero_episode_number_requires_manual_review():
+    item = identify('/tmp/Banshee S03E00.mkv')
+    assert item.episode == 0
+    assert item.status == 'review'
+    assert item.confidence < 90
+    assert any('mayor que cero' in reason for reason in item.reasons)
