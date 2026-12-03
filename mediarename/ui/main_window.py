@@ -143,7 +143,7 @@ class OrganizeWorker(QThread):
             self.progress.emit(2,'Buscando vídeos…')
             result=self.scanner.scan(self.source,self.cancel_event,
                 lambda n:self.progress.emit(min(30,3+n//100),f'Analizando nombres… {n:,} elementos revisados'),
-                excluded,self.db.get_organized_paths())
+                excluded)
             if self.cancel_event.is_set(): raise ScanCancelled()
             aliases=self.db.get_confirmed_alias_details()
             preliminary={}
