@@ -495,6 +495,11 @@ class Database:
                         db.execute("INSERT INTO review_items(media_file_id,reason) VALUES(?,?)", (media['id'],reason))
 
 
+    def mark_media_organized(self, media_id: int) -> None:
+        """Mantiene el estado semántico al volver a comprobar un archivo canónico."""
+        with self.connect() as db:
+            db.execute("UPDATE media_files SET status='organized' WHERE id=?", (int(media_id),))
+
     def get_organized_paths(self) -> set[str]:
         """Rutas actuales que ya organizó MediaRename; evita procesarlas otra vez."""
         import os
