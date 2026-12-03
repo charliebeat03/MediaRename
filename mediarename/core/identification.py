@@ -58,16 +58,190 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
     canonical = re.match(r'(?i)^(?P<episode>\d{1,4})\s*[-_.]\s*(?P<title>.+?)\s+(?:T|temporada|season)\s*0*(?P<season>\d{1,2})$', name.strip())
     if canonical:
         canonical_title = _clean_title(canonical.group('title'))
+        season_number = int(canonical.group('season'))
+        episode_number = int(canonical.group('episode'))
+        if canonical_title and episode_number > 0:
+            if aliases:
+                alias_value = aliases.get(normalize_collection_name(canonical_title))
+                if alias_value:
+                    if isinstance(alias_value, tuple):
+                        alias_title, alias_type = alias_value
+                        if alias_type not in {None, 'series'}:
+                            return Identification(path, canonical_title, season_number, episode_number,
+                                'unknown', 'canonical_series', 69, 'review',
+                                ('El alias confirmado pertenece a un tipo distinto de colección.',))
+                        canonical_title = alias_title
+                    else:
+                        canonical_title = alias_value
+            return Identification(path, canonical_title, season_number, episode_number, 'series',
+                'canonical_series', 99, 'auto_candidate',
+                ('Formato canónico de serie reconocido; se validará ubicación y nombre final.',))
         if canonical_title:
-            return Identification(path, canonical_title, int(canonical.group('season')), int(canonical.group('episode')), 'series', 'canonical_series', 99, 'auto_candidate', ('Nombre ya organizado; se conservará sin renombrar.',))
+            return Identification(path, canonical_title, season_number, episode_number, 'series',
+                'canonical_series', 60, 'review',
+                ('El número de episodio debe ser mayor que cero.',))
 
     # Formato canónico de novela: 003-Título, validado contra la carpeta padre.
     # Sin esa coincidencia no se interpreta un número inicial como capítulo.
-    novel_canonical = re.match(r'(?i)^(?P<episode>\d{1,4})\s*[-_.]\s*(?P<title>.+)$', name.strip())
+    novel_canonical = re.match(r'(?i)^(?P<episode>\d{1,4})\s*[-_.]\s*(?P<title>.+)
+    matches = []
+    for pattern_name, regex, score, kind in PATTERNS:
+        for match in regex.finditer(name):
+            season = int(match.group('season')) if 'season' in match.groupdict() and match.group('season') else None
+            matches.append({
+                'name': pattern_name, 'start': match.start(), 'end': match.end(),
+                'season': season, 'episode': int(match.group('episode')),
+                'score': score, 'kind': kind,
+            })
+    if not matches:
+        return Identification(path, None, None, None, 'unknown', None, 0, 'review',
+                              ('No se encontró un patrón explícito de episodio.',))
+
+    matches.sort(key=lambda item: (item['start'], -(item['end'] - item['start']), -item['score']))
+    # Un marcador general contenido dentro de uno más específico (Episode 03
+    # dentro de Season 1 Episode 03) no constituye una segunda evidencia.
+    filtered = []
+    for candidate in matches:
+        if any(candidate['start'] < accepted['end'] and candidate['end'] > accepted['start']
+               for accepted in filtered):
+            continue
+        filtered.append(candidate)
+    matches = filtered
+    primary = matches[0]
+    title = _clean_title(name[:primary['start']])
+    if not title:
+        # Admite nombres como "S01E02 - Título" sin descartar el texto posterior.
+        next_start = matches[1]['start'] if len(matches) > 1 else len(name)
+        title = _clean_title(name[primary['end']:next_start])
+
+    reasons: list[str] = []
+    conflicting = any(
+        (item['season'], item['episode'], item['kind']) !=
+        (primary['season'], primary['episode'], primary['kind'])
+        for item in matches[1:]
+    )
+    if conflicting:
+        reasons.append('Se encontraron marcadores de episodio contradictorios en el mismo nombre.')
+    if not title:
+        reasons.append('No se pudo extraer un título con seguridad.')
+    if primary['kind'] == 'unknown' and primary['season'] is None:
+        reasons.append('El patrón no permite determinar si es serie o novela.')
+    if primary['name'] == 'E-number':
+        reasons.append('El marcador E## puede ser ambiguo según el proveedor.')
+
+    confidence = primary['score']
+    if primary['episode'] <= 0:
+        reasons.append('El número de episodio/capítulo debe ser mayor que cero.')
+        confidence = min(confidence, 69)
+    if conflicting or not title:
+        confidence = min(confidence, 69)
+    collection_type = primary['kind']
+    status = 'auto_candidate' if confidence >= 90 and title and collection_type != 'unknown' and not conflicting else 'review'
+
+    # Alias explícito previamente confirmado: solo reemplaza una coincidencia
+    # exacta normalizada, nunca un título parecido.
+    if title and aliases:
+        alias_value = aliases.get(normalize_collection_name(title))
+        if alias_value:
+            if isinstance(alias_value, tuple):
+                canonical, alias_type = alias_value
+            else:
+                canonical, alias_type = alias_value, None
+            title = canonical
+            if alias_type in {'series', 'novel'} and collection_type == 'unknown':
+                collection_type = alias_type
+                reasons = [reason for reason in reasons if reason != 'El patrón no permite determinar si es serie o novela.']
+                reasons.append(f'Tipo {alias_type} confirmado mediante alias de colección.')
+            reasons.append('Título reconocido mediante alias confirmado.')
+
+    # Contexto de carpeta: se usa como evidencia, nunca para contradecir en
+    # silencio un título explícito extraído del nombre del archivo.
+    folder_title = _clean_title(parent_name or '')
+    folder_title = re.sub(r'(?i)\b(?:temporada|season|t)\s*\d{1,2}\b', ' ', folder_title)
+    folder_title = MULTISPACE.sub(' ', folder_title).strip(' -_')
+    if folder_title and aliases:
+        folder_alias = aliases.get(normalize_collection_name(folder_title))
+        if isinstance(folder_alias, tuple):
+            folder_title = folder_alias[0]
+        elif isinstance(folder_alias, str):
+            folder_title = folder_alias
+    if folder_title and normalize_collection_name(folder_title) not in {'downloads', 'download', 'videos', 'video', 'peliculas', 'movies', 'media'}:
+        if not title:
+            title = folder_title
+            confidence = min(max(confidence, 76), 89)
+            reasons.append('Título provisional obtenido de la carpeta padre; requiere confirmación.')
+        elif normalize_collection_name(title) != normalize_collection_name(folder_title):
+            confidence = min(confidence, 69)
+            status = 'review'
+            reasons.append('El título explícito del archivo contradice el nombre de la carpeta padre.')
+
+    # Los vecinos solo aportan título cuando al menos dos archivos coinciden
+    # inequívocamente; no se usa el vecino para decidir temporada/episodio.
+    if not title and sibling_titles:
+        normalized = [normalize_collection_name(value) for value in sibling_titles if value.strip()]
+        if normalized:
+            counts: dict[str, int] = {}
+            originals: dict[str, str] = {}
+            for value in sibling_titles:
+                key = normalize_collection_name(value)
+                if key:
+                    counts[key] = counts.get(key, 0) + 1
+                    originals.setdefault(key, value)
+            winner = max(counts, key=counts.get)
+            if counts[winner] >= 2:
+                title = originals[winner]
+                confidence = min(max(confidence, 72), 84)
+                status = 'review'
+                reasons.append('Título provisional inferido de archivos vecinos; requiere confirmación.')
+
+    # Vuelve a comprobar alias después de inferir título desde carpeta/vecinos.
+    if title and aliases:
+        alias_value = aliases.get(normalize_collection_name(title))
+        if alias_value:
+            if isinstance(alias_value, tuple):
+                canonical, alias_type = alias_value
+            else:
+                canonical, alias_type = alias_value, None
+            title = canonical
+            if alias_type in {'series', 'novel'} and collection_type == 'unknown':
+                collection_type = alias_type
+                reasons = [reason for reason in reasons if reason != 'El patrón no permite determinar si es serie o novela.']
+                reasons.append(f'Tipo {alias_type} confirmado mediante alias de colección.')
+            alias_reason = 'Título reconocido mediante alias confirmado.'
+            if alias_reason not in reasons:
+                reasons.append(alias_reason)
+
+    if conflicting or not title or collection_type == 'unknown' or confidence < 90:
+        status = 'review'
+    else:
+        status = 'auto_candidate'
+    return Identification(path, title or None, primary['season'], primary['episode'], collection_type,
+                          primary['name'], confidence, status, tuple(dict.fromkeys(reasons)))
+, name.strip())
     if novel_canonical and parent_name:
         novel_title = _clean_title(novel_canonical.group('title'))
+        episode_number = int(novel_canonical.group('episode'))
         if novel_title and normalize_collection_name(novel_title) == normalize_collection_name(parent_name):
-            return Identification(path, parent_name, None, int(novel_canonical.group('episode')), 'novel', 'canonical_novel', 99, 'auto_candidate', ('Nombre canónico de novela validado con la carpeta; se conservará sin renombrar.',))
+            if episode_number <= 0:
+                return Identification(path, parent_name, None, episode_number, 'novel',
+                    'canonical_novel', 60, 'review',
+                    ('El número de capítulo debe ser mayor que cero.',))
+            canonical_novel_title = parent_name
+            if aliases:
+                alias_value = aliases.get(normalize_collection_name(parent_name))
+                if alias_value:
+                    if isinstance(alias_value, tuple):
+                        alias_title, alias_type = alias_value
+                        if alias_type not in {None, 'novel'}:
+                            return Identification(path, parent_name, None, episode_number,
+                                'unknown', 'canonical_novel', 69, 'review',
+                                ('El alias confirmado pertenece a un tipo distinto de colección.',))
+                        canonical_novel_title = alias_title
+                    else:
+                        canonical_novel_title = alias_value
+            return Identification(path, canonical_novel_title, None, episode_number, 'novel',
+                'canonical_novel', 99, 'auto_candidate',
+                ('Nombre canónico de novela validado con su carpeta.',))
 
     matches = []
     for pattern_name, regex, score, kind in PATTERNS:
