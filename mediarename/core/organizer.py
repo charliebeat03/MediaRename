@@ -1,0 +1,341 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+import os
+import re
+import shutil
+
+
+class MoveCancelled(Exception):
+    """Señala una cancelación segura antes de retirar el archivo original."""
+
+
+@dataclass(frozen=True)
+class MovePlanItem:
+    media_id: int
+    source: str
+    destination: str
+    category: str
+    reason: str
+
+
+class Organizer:
+    """Planificador y ejecutor conservador de movimientos locales."""
+
+    def __init__(self, database):
+        self.database = database
+        self.skipped_already_organized = 0
+
+    DEFAULT_TEMPLATES = {
+        'root_folder_template': '{title}',
+        'season_folder_template': '{title} T{season}',
+        'series_filename_template': '{episode:02d}-{title} T{season}{ext}',
+        'novel_filename_template': '{episode:03d}-{title}{ext}',
+        'pending_folder_name': '_PENDIENTE_REVISION',
+    }
+
+    def _template(self, key: str) -> str:
+        value = self.database.get_setting(key, self.DEFAULT_TEMPLATES[key]).strip()
+        return value or self.DEFAULT_TEMPLATES[key]
+
+    @staticmethod
+    def _safe_component(value: str) -> str:
+        value = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '', value).strip().rstrip('.')
+        value = re.sub(r'\s+', ' ', value)
+        if not value or value in {'.', '..'}:
+            raise ValueError('Nombre de colección no válido para una carpeta.')
+        return value[:150]
+
+    @staticmethod
+    def _remove_fake_intermediate_extension(filename: str) -> str:
+        path = Path(filename)
+        real_suffix = path.suffix
+        stem = path.stem
+        fake_suffixes = {'.ts', '.mkv', '.mp4', '.avi', '.mov', '.wmv', '.m4v', '.mpeg', '.mpg', '.webm', '.m2ts', '.flv', '.3gp', '.ogv', '.vob'}
+        if Path(stem).suffix.lower() in fake_suffixes:
+            stem = Path(stem).stem
+        return stem + real_suffix
+
+    @staticmethod
+    def _safe_filename(value: str, original_suffix: str) -> str:
+        value = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '', value).strip().rstrip('.')
+        value = re.sub(r'\s+', ' ', value)
+        if not value or value in {'.', '..'}:
+            raise ValueError('La plantilla produjo un nombre de archivo no válido.')
+        if not Path(value).suffix:
+            value += original_suffix
+        return value[:220]
+
+    @staticmethod
+    def _move_without_overwrite(source: Path, destination: Path, cancel_event=None, copy_progress_callback=None) -> None:
+        """Mueve sin sobrescribir; la copia entre volúmenes es cancelable por bloques."""
+        if cancel_event is not None and cancel_event.is_set():
+            raise MoveCancelled('Cancelado antes de iniciar el movimiento.')
+        if destination.exists():
+            raise FileExistsError('El destino ya existe; no se sobrescribió.')
+
+        # Primero se intenta un hard-link: operación casi instantánea en el mismo volumen.
+        # Si el sistema de archivos no lo admite (p. ej. algunas memorias exFAT), se
+        # intenta rename, que también es instantáneo cuando origen y destino comparten volumen.
+        try:
+            if source.stat().st_dev == destination.parent.stat().st_dev:
+                try:
+                    os.link(source, destination)
+                except FileExistsError:
+                    raise
+                except OSError:
+                    # En Windows os.rename no reemplaza un destino existente.
+                    if os.name == 'nt':
+                        os.rename(source, destination)
+                        return
+                    raise
+                source.unlink()
+                if source.exists() or not destination.is_file():
+                    raise OSError('No se pudo verificar el movimiento.')
+                return
+        except FileExistsError:
+            raise
+        except OSError as exc:
+            # Solo los errores típicos de hard-link/rename permiten probar la copia.
+            if isinstance(exc, MoveCancelled):
+                raise
+
+        # Entre volúmenes hay que copiar bytes. Se comprueba la cancelación cada bloque.
+        created = False
+        try:
+            total_bytes = source.stat().st_size
+            copied_bytes = 0
+            with source.open('rb') as src, destination.open('xb') as dst:
+                created = True
+                while True:
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise MoveCancelled('Movimiento cancelado durante la copia; original conservado.')
+                    chunk = src.read(4 * 1024 * 1024)
+                    if not chunk:
+                        break
+                    dst.write(chunk)
+                    copied_bytes += len(chunk)
+                    if copy_progress_callback is not None:
+                        copy_progress_callback(copied_bytes, total_bytes)
+                dst.flush()
+                os.fsync(dst.fileno())
+            if cancel_event is not None and cancel_event.is_set():
+                raise MoveCancelled('Movimiento cancelado antes de verificar; original conservado.')
+            if destination.stat().st_size != source.stat().st_size:
+                raise OSError('La copia no coincide en tamaño; se conserva el original.')
+            try:
+                shutil.copystat(source, destination, follow_symlinks=False)
+            except OSError:
+                pass
+            if cancel_event is not None and cancel_event.is_set():
+                raise MoveCancelled('Movimiento cancelado antes de retirar el original.')
+            source.unlink()
+            if source.exists() or not destination.is_file():
+                raise OSError('No se pudo verificar el movimiento.')
+        except Exception:
+            # Una copia incompleta nunca debe quedar mezclada con la biblioteca.
+            # Si el original sigue presente, se elimina únicamente el destino parcial creado aquí.
+            if created and source.exists() and destination.exists():
+                try:
+                    destination.unlink()
+                except OSError:
+                    pass
+            raise
+
+    def _is_already_organized(self, row, source: Path, title: str, collection_type: str, season) -> bool:
+        """Reconoce archivos ya ubicados en la estructura final esperada.
+
+        La comprobación se hace por archivo: una incidencia en una temporada no
+        obliga a mover ni revisar los demás archivos correctos de la colección.
+        No se abre ni se calcula hash del vídeo.
+        """
+        series_patterns = {'SxxExx', 'TxxExx', 'NxN', 'season_episode',
+                           'chapter_season_suffix', 'season_chapter_prefix',
+                           'canonical_series'}
+        novel_patterns = {'chapter', 'episode', 'E-number', 'canonical_novel'}
+        allowed_patterns = series_patterns if collection_type == 'series' else novel_patterns
+        if row['matched_pattern'] not in allowed_patterns:
+            return False
+        if row['status'] not in {'confirmed', 'auto_candidate'} or bool(row['pending_review']):
+            return False
+
+        values = {'title': self._safe_component(title), 'season': int(season or 0),
+                  'episode': int(row['episode_number']), 'ext': source.suffix.lower()}
+        root_name = self._safe_component(self._template('root_folder_template').format_map(values))
+        if collection_type == 'series':
+            if season is None or source.parent.name.casefold() != self._safe_component(
+                    self._template('season_folder_template').format_map(values)).casefold():
+                return False
+            if source.parent.parent.name.casefold() != root_name.casefold():
+                return False
+            # Los formatos explícitos conservan el nombre original; el formato
+            # canónico de MediaRename también es válido.
+            return True
+        if collection_type == 'novel':
+            return source.parent.name.casefold() == root_name.casefold()
+        return False
+
+    def build_plan(self, job_id: int, cancel_event=None) -> list[MovePlanItem]:
+        rows = self.database.get_organizer_candidates(job_id)
+        plan: list[MovePlanItem] = []
+        self.skipped_already_organized = 0
+        for index, row in enumerate(rows, 1):
+            if cancel_event is not None and index % 100 == 0 and cancel_event.is_set():
+                raise MoveCancelled('Preparación de organización cancelada.')
+            source = Path(row['current_path'])
+            if not source.is_file():
+                continue
+            title = row['title_candidate']
+            collection_type = row['collection_type']
+            season = row['season_number']
+            episode = row['episode_number']
+            is_confirmed = row['status'] == 'confirmed'
+            is_safe_candidate = row['status'] == 'auto_candidate' and int(row['confidence'] or 0) >= 90
+            pending_review = bool(row['pending_review'])
+            safe = (bool(title) and collection_type in {'series', 'novel'} and episode is not None
+                    and (collection_type != 'series' or season is not None)
+                    and (is_confirmed or is_safe_candidate) and not pending_review)
+            if safe:
+                if self._is_already_organized(row, source, title, collection_type, season):
+                    self.skipped_already_organized += 1
+                    continue
+                clean_title = self._safe_component(title)
+                values = {'title': clean_title, 'season': int(season or 0),
+                          'episode': int(episode), 'ext': source.suffix.lower()}
+                root_name = self._safe_component(self._template('root_folder_template').format_map(values))
+                root = Path(row['destination_path']) / root_name
+                if collection_type == 'series':
+                    season_name = self._safe_component(self._template('season_folder_template').format_map(values))
+                    folder = root / season_name
+                    new_name = self._template('series_filename_template').format_map(values)
+                else:
+                    folder = root
+                    new_name = self._template('novel_filename_template').format_map(values)
+                explicit_patterns = {'SxxExx', 'TxxExx', 'NxN', 'season_episode', 'chapter_season_suffix', 'season_chapter_prefix', 'canonical_series'}
+                if row['matched_pattern'] in explicit_patterns:
+                    # Si ya está correctamente identificado, mover sin cambiar el nombre.
+                    # Corregir únicamente extensiones intermedias falsas como .TS.avi.
+                    new_name = self._remove_fake_intermediate_extension(source.name)
+                else:
+                    new_name = self._safe_filename(new_name, source.suffix)
+                category, reason = 'organizado', 'Identificación confirmada o candidata de confianza alta.'
+            else:
+                folder = Path(row['destination_path']) / self._safe_component(self._template('pending_folder_name'))
+                new_name = source.name
+                category, reason = 'pendiente', 'Identificación ambigua, incompleta o pendiente de confirmación.'
+            destination = folder / new_name
+            plan.append(MovePlanItem(int(row['media_id']), str(source), str(destination), category, reason))
+        # Colisiones internas: no se resuelve eligiendo un archivo.
+        counts: dict[str, int] = {}
+        for item in plan:
+            key = os.path.normcase(os.path.abspath(item.destination))
+            counts[key] = counts.get(key, 0) + 1
+        return [MovePlanItem(x.media_id, x.source, x.destination, 'conflicto',
+                             'Varios archivos producirían la misma ruta de destino.')
+                if counts[os.path.normcase(os.path.abspath(x.destination))] > 1 else x for x in plan]
+
+    def validate_plan(self, plan: list[MovePlanItem], cancel_event=None) -> list[str]:
+        errors = []
+        for index, item in enumerate(plan, 1):
+            if cancel_event is not None and index % 100 == 0 and cancel_event.is_set():
+                raise MoveCancelled('Validación de destinos cancelada.')
+            if item.category == 'conflicto':
+                errors.append(f'{item.source}: {item.reason}')
+                continue
+            if not Path(item.source).is_file():
+                errors.append(f'{item.source}: el origen ya no existe.')
+            if Path(item.destination).exists():
+                errors.append(f'{item.destination}: el destino ya existe; no se sobrescribirá.')
+        return errors
+
+    def execute(self, plan: list[MovePlanItem], progress_callback=None, cancel_event=None, copy_progress_callback=None) -> tuple[int, list[str]]:
+        errors = self.validate_plan(plan, cancel_event)
+        if errors:
+            return 0, errors
+        moved = 0
+        failures = []
+        total = max(1, len(plan))
+        for index, item in enumerate(plan, 1):
+            if cancel_event is not None and cancel_event.is_set():
+                raise MoveCancelled('Organización cancelada por el usuario.')
+            if progress_callback:
+                progress_callback(index - 1, len(plan))
+            if item.category == 'conflicto':
+                failures.append(f'{item.source}: {item.reason}')
+                if progress_callback:
+                    progress_callback(index, len(plan))
+                continue
+            source, destination = Path(item.source), Path(item.destination)
+            operation_id = self.database.begin_file_operation(item.media_id, str(source), str(destination))
+            try:
+                if not source.is_file() or source.is_symlink():
+                    raise FileNotFoundError('El archivo de origen ya no está disponible o es un enlace simbólico.')
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                if destination.exists():
+                    raise FileExistsError('El destino apareció durante la operación; no se sobrescribió.')
+                def report_copy(done, total_bytes):
+                    if copy_progress_callback is not None:
+                        copy_progress_callback(index, len(plan), done, total_bytes, source.name)
+                self._move_without_overwrite(source, destination, cancel_event, report_copy)
+                self.database.complete_file_operation(operation_id, item.media_id, str(destination))
+                moved += 1
+            except MoveCancelled:
+                self.database.fail_file_operation(operation_id, 'Cancelado por el usuario; archivo original conservado cuando no se había completado el movimiento.', status='cancelled')
+                raise
+            except Exception as exc:
+                both_exist = source.exists() and destination.exists()
+                status = 'needs_review' if both_exist else 'failed'
+                self.database.fail_file_operation(operation_id, str(exc), status=status)
+                failures.append(f'{source}: {exc}' + (' (existen ambas rutas; requiere revisión)' if both_exist else ''))
+            if progress_callback:
+                progress_callback(index, len(plan))
+        return moved, failures
+
+    def reverse(self, operation_id: int) -> tuple[bool, str]:
+        """Revierte un movimiento completado sin reemplazar nunca el origen."""
+        operation = self.database.get_file_operation(operation_id)
+        if not operation or operation['status'] != 'completed' or operation['operation_type'] != 'move':
+            return False, 'Solo se pueden revertir movimientos originales completados.'
+        source = Path(operation['destination_path'])
+        destination = Path(operation['source_path'])
+        if not source.is_file() or source.is_symlink():
+            return False, 'El archivo organizado no existe o no es un archivo regular.'
+        if destination.exists():
+            return False, 'La ruta original ya está ocupada. No se sobrescribirá.'
+        operation_id_new = self.database.begin_reversal(operation)
+        try:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            self._move_without_overwrite(source, destination)
+            self.database.complete_reversal(operation_id_new, int(operation['media_file_id']), str(destination))
+            return True, f'Archivo restaurado en: {destination}'
+        except Exception as exc:
+            both_exist = source.exists() and destination.exists()
+            self.database.fail_reversal(operation_id_new, str(exc), status='needs_review' if both_exist else 'failed')
+            return False, str(exc) + (' Ambas rutas existen; requiere revisión manual.' if both_exist else '')
+
+    def recover_interrupted(self) -> list[str]:
+        """Reconcilia operaciones running según presencia real de ambos caminos."""
+        messages = []
+        for operation in self.database.running_file_operations():
+            source = Path(operation['source_path'])
+            destination = Path(operation['destination_path'])
+            source_exists = source.is_file()
+            destination_exists = destination.is_file()
+            if source_exists and not destination_exists:
+                detail = 'Recuperación: el origen existe y el destino no; el movimiento no llegó a completarse.'
+                self.database.reconcile_operation(operation['id'], 'failed', detail)
+                messages.append(f"#{operation['id']}: operación no ejecutada; origen conservado.")
+            elif not source_exists and destination_exists:
+                detail = 'Recuperación: el origen no existe y el destino sí; se verificó y sincronizó el registro.'
+                self.database.reconcile_operation(operation['id'], 'completed', detail, str(destination))
+                messages.append(f"#{operation['id']}: movimiento detectado y registro sincronizado.")
+            elif source_exists and destination_exists:
+                detail = 'Ambas rutas existen; posible interrupción entre creación y retirada del origen. Requiere revisión manual.'
+                self.database.reconcile_operation(operation['id'], 'needs_review', detail)
+                messages.append(f"#{operation['id']}: ambas rutas existen; no se modificó ningún archivo.")
+            else:
+                detail = 'Ninguna de las dos rutas existe; archivo no localizado. Requiere revisión manual.'
+                self.database.reconcile_operation(operation['id'], 'needs_review', detail)
+                messages.append(f"#{operation['id']}: archivo no localizado; requiere revisión.")
+        return messages

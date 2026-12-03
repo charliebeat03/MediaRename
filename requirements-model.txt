@@ -1,0 +1,6 @@
+# Dependencias opcionales: solo necesarias si copias el modelo de Google Colab.
+scikit-learn>=1.3,<2
+scipy>=1.10
+joblib>=1.3
+pandas>=2.0
+pyarrow>=12

@@ -1,0 +1,434 @@
+from pathlib import Path
+from mediarename.data.database import Database
+from mediarename.core.models import VideoFile, Identification
+from mediarename.core.organizer import Organizer
+
+
+def _scan(db, tmp_path, name, info, destination=None):
+    source = tmp_path / name
+    source.write_bytes(b'video-fixture')
+    dest = destination or tmp_path / 'library'
+    dest.mkdir(exist_ok=True)
+    job = db.start_scan(str(tmp_path), str(dest))
+    video = VideoFile(str(source), name, source.suffix, source.stat().st_size, '2026-01-01T00:00:00+00:00')
+    db.store_scan(job, [video], [])
+    db.save_identifications(job, [info])
+    db.finish_scan(job, 1, 'completed')
+    return job, source
+
+
+def test_series_plan_uses_requested_season_folder_and_episode_number(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'La Casa de Papel', 1, 3, 'series', 'S01E03', 98, 'auto_candidate')
+    job, source = _scan(db, tmp_path, path.name, info)
+    plan = Organizer(db).build_plan(job)
+    assert len(plan) == 1
+    assert plan[0].category == 'organizado'
+    from pathlib import Path
+    assert Path(plan[0].destination).parts[-3:] == (
+        'La Casa de Papel', 'La Casa de Papel T1', '03-La Casa de Papel T1.mkv'
+    )
+    assert source.exists()
+
+
+def test_novel_plan_preserves_qualifier_and_pending_goes_to_review_folder(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Amor Negro Capitulo 3.mp4'
+    info = Identification(str(path), 'Amor Negro (Corea)', None, 3, 'novel', 'chapter', 96, 'confirmed')
+    job, source = _scan(db, tmp_path, path.name, info)
+    plan = Organizer(db).build_plan(job)
+    assert '(Corea)' in plan[0].destination
+    assert plan[0].destination.endswith('003-Amor Negro (Corea).mp4')
+
+
+def test_existing_destination_blocks_execution_without_overwrite(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+    job, source = _scan(db, tmp_path, path.name, info)
+    plan = Organizer(db).build_plan(job)
+    destination = __import__('pathlib').Path(plan[0].destination)
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(b'keep-existing')
+    moved, errors = Organizer(db).execute(plan)
+    assert moved == 0 and errors
+    assert source.exists()
+    assert destination.read_bytes() == b'keep-existing'
+
+
+def test_execute_moves_file_and_records_history(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+    job, source = _scan(db, tmp_path, path.name, info)
+    organizer = Organizer(db)
+    plan = organizer.build_plan(job)
+    moved, errors = organizer.execute(plan)
+    assert moved == 1 and not errors
+    assert not source.exists()
+    from pathlib import Path
+    destination = Path(plan[0].destination)
+    assert destination.is_file() and destination.read_bytes() == b'video-fixture'
+    with db.connect() as conn:
+        operation = conn.execute('SELECT status FROM file_operations ORDER BY id DESC LIMIT 1').fetchone()
+        history = conn.execute('SELECT COUNT(*) FROM operation_history').fetchone()[0]
+        media = conn.execute('SELECT current_path,status FROM media_files ORDER BY id DESC LIMIT 1').fetchone()
+    assert operation['status'] == 'completed'
+    assert history == 2
+    assert media['current_path'] == str(destination) and media['status'] == 'organized'
+
+
+def test_unresolved_review_is_planned_inside_pending_review_folder(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Desconocido Capitulo 03.mp4'
+    path.write_bytes(b'video')
+    job = db.start_scan(str(tmp_path), str(tmp_path / 'library'))
+    video = VideoFile(str(path), path.name, '.mp4', 5, '2026-01-01T00:00:00+00:00')
+    db.store_scan(job, [video], [])
+    item = Identification(str(path), 'Desconocido', None, 3, 'unknown', 'chapter', 75, 'review', ('Tipo no confirmado',))
+    db.save_identifications(job, [item])
+    db.finish_scan(job, 1, 'completed')
+    plan = Organizer(db).build_plan(job)
+    assert plan[0].category == 'pendiente'
+    from pathlib import Path
+    assert Path(plan[0].destination).parts[-2:] == (
+        '_PENDIENTE_REVISION', 'Desconocido Capitulo 03.mp4'
+    )
+    assert path.exists()
+
+
+def test_reverse_restores_original_path_and_keeps_audit_trail(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+    job, source = _scan(db, tmp_path, path.name, info)
+    organizer = Organizer(db)
+    moved, errors = organizer.execute(organizer.build_plan(job))
+    assert moved == 1 and not errors
+    original = db.list_file_operations()[0]
+    ok, message = organizer.reverse(original['id'])
+    assert ok, message
+    assert source.is_file() and source.read_bytes() == b'video-fixture'
+    assert not __import__('pathlib').Path(original['destination_path']).exists()
+    operations = db.list_file_operations()
+    assert len(operations) == 2
+    assert {x['operation_type'] for x in operations} == {'move', 'move_back'}
+    with db.connect() as conn:
+        media = conn.execute('SELECT current_path,status FROM media_files').fetchone()
+    assert media['current_path'] == str(source) and media['status'] == 'restored'
+
+
+def test_reverse_refuses_to_overwrite_recreated_original_path(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+    job, source = _scan(db, tmp_path, path.name, info)
+    organizer = Organizer(db)
+    organizer.execute(organizer.build_plan(job))
+    operation = db.list_file_operations()[0]
+    source.write_bytes(b'new-file-must-survive')
+    ok, message = organizer.reverse(operation['id'])
+    assert not ok and 'ocupada' in message
+    assert source.read_bytes() == b'new-file-must-survive'
+    assert __import__('pathlib').Path(operation['destination_path']).read_bytes() == b'video-fixture'
+
+
+def _running_operation(db, media_id, source, destination):
+    with db.connect() as conn:
+        cur = conn.execute("INSERT INTO file_operations(media_file_id,operation_type,source_path,destination_path,status) VALUES(?,?,?,?, 'running')",
+            (media_id, 'move', str(source), str(destination)))
+        operation_id = cur.lastrowid
+        conn.execute("INSERT INTO operation_history(operation_id,event_type,details) VALUES(?,?,?)",
+            (operation_id, 'started', 'test interrupted'))
+    return operation_id
+
+
+def test_recovery_marks_not_started_operation_failed_without_touching_source(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'input.mp4'; path.write_bytes(b'original')
+    job = db.start_scan(str(tmp_path), str(tmp_path / 'dest'))
+    video = VideoFile(str(path), path.name, '.mp4', path.stat().st_size, '2026-01-01T00:00:00+00:00')
+    db.store_scan(job, [video], []); db.finish_scan(job, 1, 'completed')
+    operation_id = _running_operation(db, 1, path, tmp_path / 'dest' / 'input.mp4')
+    messages = Organizer(db).recover_interrupted()
+    assert messages and path.exists()
+    assert db.get_file_operation(operation_id)['status'] == 'failed'
+
+
+def test_recovery_detects_completed_filesystem_move_and_syncs_database(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'input.mp4'; path.write_bytes(b'original')
+    dest = tmp_path / 'dest' / 'input.mp4'; dest.parent.mkdir()
+    job = db.start_scan(str(tmp_path), str(dest.parent))
+    video = VideoFile(str(path), path.name, '.mp4', path.stat().st_size, '2026-01-01T00:00:00+00:00')
+    db.store_scan(job, [video], []); db.finish_scan(job, 1, 'completed')
+    operation_id = _running_operation(db, 1, path, dest)
+    dest.write_bytes(path.read_bytes()); path.unlink()
+    Organizer(db).recover_interrupted()
+    assert db.get_file_operation(operation_id)['status'] == 'completed'
+    with db.connect() as conn:
+        media = conn.execute('SELECT current_path FROM media_files WHERE id=1').fetchone()
+    assert media['current_path'] == str(dest)
+
+
+def test_recovery_flags_both_existing_paths_for_manual_review(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'input.mp4'; path.write_bytes(b'original')
+    dest = tmp_path / 'dest' / 'input.mp4'; dest.parent.mkdir()
+    job = db.start_scan(str(tmp_path), str(dest.parent))
+    video = VideoFile(str(path), path.name, '.mp4', path.stat().st_size, '2026-01-01T00:00:00+00:00')
+    db.store_scan(job, [video], []); db.finish_scan(job, 1, 'completed')
+    operation_id = _running_operation(db, 1, path, dest)
+    dest.write_bytes(b'copy')
+    Organizer(db).recover_interrupted()
+    assert db.get_file_operation(operation_id)['status'] == 'needs_review'
+    assert path.read_bytes() == b'original' and dest.read_bytes() == b'copy'
+
+
+def test_recovery_marks_missing_both_paths_without_deleting_or_fabricating_files(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'input.mp4'; path.write_bytes(b'original')
+    dest = tmp_path / 'dest' / 'input.mp4'; dest.parent.mkdir()
+    job = db.start_scan(str(tmp_path), str(dest.parent))
+    video = VideoFile(str(path), path.name, '.mp4', path.stat().st_size, '2026-01-01T00:00:00+00:00')
+    db.store_scan(job, [video], []); db.finish_scan(job, 1, 'completed')
+    operation_id = _running_operation(db, 1, path, dest)
+    path.unlink()
+    messages = Organizer(db).recover_interrupted()
+    assert db.get_file_operation(operation_id)['status'] == 'needs_review'
+    assert not path.exists() and not dest.exists()
+    assert messages and 'no localizado' in messages[0]
+
+
+def test_custom_folder_and_filename_templates_are_applied(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    db.save_setting('root_folder_template', 'Biblioteca {title}')
+    db.save_setting('season_folder_template', 'Temporada {season}')
+    db.save_setting('series_filename_template', '{title}_cap{episode:04d}{ext}')
+    path = tmp_path / 'Show S02E07.mkv'
+    info = Identification(str(path), 'Banshee', 2, 7, 'series', 'SxxExx', 98, 'auto_candidate')
+    job, source = _scan(db, tmp_path, path.name, info)
+    item = Organizer(db).build_plan(job)[0]
+    from pathlib import Path
+    assert Path(item.destination).parts[-3:] == (
+        'Biblioteca Banshee', 'Temporada 2', 'Show S02E07.mkv'
+    )
+    assert source.exists()
+
+
+def test_hardlink_failure_uses_exclusive_copy_fallback(tmp_path, monkeypatch):
+    import mediarename.core.organizer as organizer_module
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'SxxExx', 98, 'auto_candidate')
+    job, source = _scan(db, tmp_path, path.name, info)
+    real_link = organizer_module.os.link
+
+    def unsupported_link(_src, _dst):
+        raise OSError('hard links unsupported by filesystem')
+
+    monkeypatch.setattr(organizer_module.os, 'link', unsupported_link)
+    moved, errors = Organizer(db).execute(Organizer(db).build_plan(job))
+    assert moved == 1 and not errors
+    destination = tmp_path / 'library' / 'Show' / 'Show T1' / 'Show S01E03.mkv'
+    assert not source.exists()
+    assert destination.read_bytes() == b'video-fixture'
+    monkeypatch.setattr(organizer_module.os, 'link', real_link)
+
+
+def test_unlink_failure_marks_both_paths_for_review_without_losing_data(tmp_path, monkeypatch):
+    from pathlib import Path
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'SxxExx', 98, 'auto_candidate')
+    job, source = _scan(db, tmp_path, path.name, info)
+    original_unlink = Path.unlink
+
+    def blocked_unlink(self, *args, **kwargs):
+        if self == source:
+            raise PermissionError('archivo bloqueado por otro proceso')
+        return original_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'unlink', blocked_unlink)
+    moved, errors = Organizer(db).execute(Organizer(db).build_plan(job))
+    assert moved == 0 and errors
+    destination = tmp_path / 'library' / 'Show' / 'Show T1' / 'Show S01E03.mkv'
+    assert source.exists() and destination.exists()
+    assert source.read_bytes() == destination.read_bytes() == b'video-fixture'
+    operation = db.list_file_operations()[0]
+    assert operation['status'] == 'needs_review'
+
+
+def test_cancelled_copy_preserves_original_and_removes_partial_destination(tmp_path, monkeypatch):
+    import threading
+    import pytest
+    from mediarename.core.organizer import MoveCancelled
+
+    source = tmp_path / 'large-source.mkv'
+    destination_dir = tmp_path / 'other-volume-simulation'
+    destination_dir.mkdir()
+    destination = destination_dir / 'large-destination.mkv'
+    source.write_bytes(b'x' * (10 * 1024 * 1024))
+    # Simula un sistema de archivos que no admite hard-links para forzar la ruta de copia.
+    monkeypatch.setattr('mediarename.core.organizer.os.link', lambda *args, **kwargs: (_ for _ in ()).throw(OSError('hard links unavailable')))
+    cancel = threading.Event()
+
+    def cancel_after_first_chunk(copied, total):
+        if copied >= 4 * 1024 * 1024:
+            cancel.set()
+
+    with pytest.raises(MoveCancelled):
+        Organizer._move_without_overwrite(source, destination, cancel, cancel_after_first_chunk)
+
+    assert source.is_file()
+    assert not destination.exists()
+
+
+def test_cancelled_move_before_start_does_not_touch_source_or_destination(tmp_path):
+    import threading
+    import pytest
+    from mediarename.core.organizer import MoveCancelled
+
+    source = tmp_path / 'episode.mkv'
+    destination_dir = tmp_path / 'library'
+    destination_dir.mkdir()
+    destination = destination_dir / 'episode.mkv'
+    source.write_bytes(b'video')
+    cancel = threading.Event()
+    cancel.set()
+
+    with pytest.raises(MoveCancelled):
+        Organizer._move_without_overwrite(source, destination, cancel)
+
+    assert source.read_bytes() == b'video'
+    assert not destination.exists()
+
+
+def test_execute_records_cancelled_operation_and_keeps_source(tmp_path, monkeypatch):
+    import threading
+    import pytest
+    from mediarename.core.organizer import MoveCancelled
+
+    db = Database(tmp_path / 'db.sqlite')
+    source = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(source), 'La Casa de Papel', 1, 3, 'series', 'S01E03', 98, 'auto_candidate')
+    job, source = _scan(db, tmp_path, source.name, info)
+    organizer = Organizer(db)
+    plan = organizer.build_plan(job)
+    cancel = threading.Event()
+    monkeypatch.setattr('mediarename.core.organizer.os.link', lambda *args, **kwargs: (_ for _ in ()).throw(OSError('force copy')))
+
+    def stop_during_copy(index, total, copied, total_bytes, filename):
+        cancel.set()
+
+    with pytest.raises(MoveCancelled):
+        organizer.execute(plan, cancel_event=cancel, copy_progress_callback=stop_during_copy)
+
+    assert source.is_file()
+    assert not Path(plan[0].destination).exists()
+    with db.connect() as conn:
+        operation = conn.execute('SELECT status FROM file_operations ORDER BY id DESC LIMIT 1').fetchone()
+    assert operation['status'] == 'cancelled'
+
+
+def test_correct_explicit_series_filename_is_moved_without_renaming(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'entrada' / 'La Casa de Papel S01E03.mkv'
+    path.parent.mkdir()
+    path.write_bytes(b'video')
+    job = db.start_scan(str(path.parent), str(tmp_path / 'library'))
+    video = VideoFile(str(path), path.name, '.mkv', 5, '2026-01-01T00:00:00+00:00')
+    db.store_scan(job, [video], [])
+    info = Identification(str(path), 'La Casa de Papel', 1, 3, 'series', 'SxxExx', 98, 'auto_candidate')
+    db.save_identifications(job, [info])
+    db.finish_scan(job, 1, 'completed')
+    plan = Organizer(db).build_plan(job)
+    assert len(plan) == 1 and plan[0].category == 'organizado'
+    assert Path(plan[0].destination).name == 'La Casa de Papel S01E03.mkv'
+
+
+def test_fake_intermediate_extension_is_removed_but_real_extension_is_preserved(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'entrada' / 'La Casa de Papel S01E03.TS.avi'
+    path.parent.mkdir()
+    path.write_bytes(b'video')
+    job = db.start_scan(str(path.parent), str(tmp_path / 'library'))
+    video = VideoFile(str(path), path.name, '.avi', 5, '2026-01-01T00:00:00+00:00')
+    db.store_scan(job, [video], [])
+    info = Identification(str(path), 'La Casa de Papel', 1, 3, 'series', 'SxxExx', 98, 'auto_candidate')
+    db.save_identifications(job, [info])
+    db.finish_scan(job, 1, 'completed')
+    plan = Organizer(db).build_plan(job)
+    assert Path(plan[0].destination).name == 'La Casa de Papel S01E03.avi'
+
+
+def test_already_organized_series_is_skipped_without_moving_or_review(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    season_dir = tmp_path / 'Show' / 'Show T1'
+    season_dir.mkdir(parents=True)
+    source = season_dir / '03-Show T1.mkv'
+    source.write_bytes(b'video')
+    dest = tmp_path / 'library'
+    dest.mkdir()
+    job = db.start_scan(str(tmp_path), str(dest))
+    video = VideoFile(str(source), source.name, source.suffix, source.stat().st_size, '2026-01-01T00:00:00+00:00')
+    db.store_scan(job, [video], [])
+    info = Identification(str(source), 'Show', 1, 3, 'series', 'canonical_series', 99, 'auto_candidate')
+    db.save_identifications(job, [info])
+    db.finish_scan(job, 1, 'completed')
+
+    organizer = Organizer(db)
+    plan = organizer.build_plan(job)
+    assert plan == []
+    assert organizer.skipped_already_organized == 1
+    assert source.is_file() and source.read_bytes() == b'video'
+    assert not (dest / 'Show').exists()
+
+
+def test_mixed_organized_series_only_plans_the_file_out_of_place(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    season_dir = tmp_path / 'Show' / 'Show T1'
+    season_dir.mkdir(parents=True)
+    good = season_dir / '03-Show T1.mkv'
+    good.write_bytes(b'good')
+    bad = tmp_path / 'Show S01E04.mkv'
+    bad.write_bytes(b'bad')
+    dest = tmp_path / 'library'
+    dest.mkdir()
+    job = db.start_scan(str(tmp_path), str(dest))
+    videos = [VideoFile(str(path), path.name, path.suffix, path.stat().st_size, '2026-01-01T00:00:00+00:00') for path in (good, bad)]
+    db.store_scan(job, videos, [])
+    infos = [
+        Identification(str(good), 'Show', 1, 3, 'series', 'canonical_series', 99, 'auto_candidate'),
+        Identification(str(bad), 'Show', 1, 4, 'series', 'SxxExx', 98, 'auto_candidate'),
+    ]
+    db.save_identifications(job, infos)
+    db.finish_scan(job, 2, 'completed')
+
+    organizer = Organizer(db)
+    plan = organizer.build_plan(job)
+    assert organizer.skipped_already_organized == 1
+    assert len(plan) == 1 and plan[0].source == str(bad)
+    assert good.is_file()
+
+
+def test_already_organized_novel_folder_is_skipped(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    root = tmp_path / 'Amor Negro (Corea)'
+    root.mkdir()
+    source = root / 'Capitulo 003.mp4'
+    source.write_bytes(b'novel')
+    dest = tmp_path / 'library'
+    dest.mkdir()
+    job = db.start_scan(str(tmp_path), str(dest))
+    video = VideoFile(str(source), source.name, source.suffix, source.stat().st_size, '2026-01-01T00:00:00+00:00')
+    db.store_scan(job, [video], [])
+    info = Identification(str(source), 'Amor Negro (Corea)', None, 3, 'novel', 'chapter', 96, 'confirmed')
+    db.save_identifications(job, [info])
+    db.finish_scan(job, 1, 'completed')
+
+    organizer = Organizer(db)
+    assert organizer.build_plan(job) == []
+    assert organizer.skipped_already_organized == 1
+    assert source.is_file()

@@ -1,0 +1,22 @@
+MEDIARENAME - MODELO OPCIONAL
+
+Copia aquí, SIN descomprimir, el ZIP que descarga Google Colab:
+  mediarename_hybrid_training_bundle.zip
+
+Ruta completa:
+  MediaRename\modelo\mediarename_hybrid_training_bundle.zip
+
+Al iniciar con ejecutar_mediarename.bat, el programa instala las dependencias
+opcionales si faltan y extrae los artefactos del ZIP automáticamente. No hace
+falta reemplazar código ni modificar configuraciones.
+
+También se puede extraer manualmente el ZIP dentro de esta carpeta. El cargador
+utiliza estos cuatro archivos:
+  mediarename_vectorizer.joblib
+  mediarename_title_index.npz
+  mediarename_training_index.parquet
+  mediarename_collections.csv
+
+El programa funciona sin modelo. Si falta, está incompleto o no puede cargarse,
+continúa con el motor determinista. El modelo solo propone candidatos para
+revisión; nunca decide movimientos.

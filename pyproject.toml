@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mediarename"
+version = "1.0.0rc3"
+description = "Organizador local de series y novelas para Windows"
+requires-python = ">=3.12,<3.13"
+dependencies = ["PyQt5>=5.15.10,<5.16"]
+
+[project.scripts]
+mediarename = "mediarename.app:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
