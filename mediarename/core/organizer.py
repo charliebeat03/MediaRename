@@ -58,6 +58,21 @@ class Organizer:
         return stem + real_suffix
 
     @staticmethod
+    def _existing_directory(parent: Path, desired_name: str) -> Path:
+        """Reutiliza directorios existentes sin duplicarlos por mayúsculas/minúsculas."""
+        if not parent.is_dir():
+            return parent / desired_name
+        try:
+            for child in parent.iterdir():
+                if child.is_dir() and not child.is_symlink() and child.name.casefold() == desired_name.casefold():
+                    return child
+        except OSError:
+            # Si no se puede enumerar, se conserva el destino determinista;
+            # la validación posterior impedirá sobrescribir datos.
+            pass
+        return parent / desired_name
+
+    @staticmethod
     def _safe_filename(value: str, original_suffix: str) -> str:
         value = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '', value).strip().rstrip('.')
         value = re.sub(r'\s+', ' ', value)
@@ -218,10 +233,10 @@ class Organizer:
                 values = {'title': clean_title, 'season': int(season or 0),
                           'episode': int(episode), 'ext': source.suffix.lower()}
                 root_name = self._safe_component(self._template('root_folder_template').format_map(values))
-                root = Path(row['destination_path']) / root_name
+                root = self._existing_directory(Path(row['destination_path']), root_name)
                 if collection_type == 'series':
                     season_name = self._safe_component(self._template('season_folder_template').format_map(values))
-                    folder = root / season_name
+                    folder = self._existing_directory(root, season_name)
                     new_name = self._template('series_filename_template').format_map(values)
                 else:
                     folder = root
