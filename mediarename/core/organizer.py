@@ -75,9 +75,9 @@ class Organizer:
         if destination.exists():
             raise FileExistsError('El destino ya existe; no se sobrescribió.')
 
-        # Primero se intenta un hard-link: operación casi instantánea en el mismo volumen.
-        # Si el sistema de archivos no lo admite (p. ej. algunas memorias exFAT), se
-        # intenta rename, que también es instantáneo cuando origen y destino comparten volumen.
+        # En el mismo volumen se intenta primero un hard-link, que permite
+        # cancelar antes de retirar el original. Si no está soportado, rename
+        # conserva la atomicidad del movimiento (no sobrescribe en Windows).
         try:
             if source.stat().st_dev == destination.parent.stat().st_dev:
                 try:
@@ -85,20 +85,28 @@ class Organizer:
                 except FileExistsError:
                     raise
                 except OSError:
-                    # En Windows os.rename no reemplaza un destino existente.
                     if os.name == 'nt':
+                        if cancel_event is not None and cancel_event.is_set():
+                            raise MoveCancelled('Cancelado antes del movimiento atómico.')
                         os.rename(source, destination)
                         return
                     raise
+                if cancel_event is not None and cancel_event.is_set():
+                    destination.unlink(missing_ok=True)
+                    raise MoveCancelled('Cancelado antes de retirar el original; archivo conservado.')
                 source.unlink()
                 if source.exists() or not destination.is_file():
                     raise OSError('No se pudo verificar el movimiento.')
                 return
         except FileExistsError:
             raise
-        except OSError as exc:
-            # Solo los errores típicos de hard-link/rename permiten probar la copia.
-            if isinstance(exc, MoveCancelled):
+        except MoveCancelled:
+            raise
+        except OSError:
+            # Si hard-link no está disponible, se continúa con copia exclusiva.
+            # Si el enlace se creó y falló la retirada del original, no se copia:
+            # ambas rutas quedan intactas y la capa superior registra revisión.
+            if destination.exists():
                 raise
 
         # Entre volúmenes hay que copiar bytes. Se comprueba la cancelación cada bloque.
@@ -169,11 +177,17 @@ class Organizer:
                 return False
             if source.parent.parent.name.casefold() != root_name.casefold():
                 return False
-            # Los formatos explícitos conservan el nombre original; el formato
-            # canónico de MediaRename también es válido.
-            return True
+            expected_name = self._safe_filename(
+                self._template('series_filename_template').format_map(values), source.suffix
+            )
+            return (source.parent.parent.name.casefold() == root_name.casefold()
+                    and source.name.casefold() == expected_name.casefold())
         if collection_type == 'novel':
-            return source.parent.name.casefold() == root_name.casefold()
+            expected_name = self._safe_filename(
+                self._template('novel_filename_template').format_map(values), source.suffix
+            )
+            return (source.parent.name.casefold() == root_name.casefold()
+                    and source.name.casefold() == expected_name.casefold())
         return False
 
     def build_plan(self, job_id: int, cancel_event=None) -> list[MovePlanItem]:
@@ -212,18 +226,17 @@ class Organizer:
                 else:
                     folder = root
                     new_name = self._template('novel_filename_template').format_map(values)
-                explicit_patterns = {'SxxExx', 'TxxExx', 'NxN', 'season_episode', 'chapter_season_suffix', 'season_chapter_prefix', 'canonical_series'}
-                if row['matched_pattern'] in explicit_patterns:
-                    # Si ya está correctamente identificado, mover sin cambiar el nombre.
-                    # Corregir únicamente extensiones intermedias falsas como .TS.avi.
-                    new_name = self._remove_fake_intermediate_extension(source.name)
-                else:
-                    new_name = self._safe_filename(new_name, source.suffix)
+                # Todos los archivos identificados como serie/novela usan la
+                # plantilla canónica, aunque el nombre de entrada ya contenga SxxExx
+                # o NxN. Así se corrigen también nombres antiguos y formatos mixtos.
+                new_name = self._safe_filename(new_name, source.suffix)
+                new_name = self._remove_fake_intermediate_extension(new_name)
                 category, reason = 'organizado', 'Identificación confirmada o candidata de confianza alta.'
             else:
-                folder = Path(row['destination_path']) / self._safe_component(self._template('pending_folder_name'))
-                new_name = source.name
-                category, reason = 'pendiente', 'Identificación ambigua, incompleta o pendiente de confirmación.'
+                # Política de seguridad: los vídeos desconocidos o ambiguos NO se
+                # mueven a una carpeta de pendientes. Permanecen exactamente donde
+                # estaban hasta que el usuario confirme que son una serie o novela.
+                continue
             destination = folder / new_name
             plan.append(MovePlanItem(int(row['media_id']), str(source), str(destination), category, reason))
         # Colisiones internas: no se resuelve eligiendo un archivo.
