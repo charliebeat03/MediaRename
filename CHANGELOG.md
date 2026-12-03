@@ -96,3 +96,6 @@ Validación en entorno Linux: 54 pruebas aprobadas y `compileall` correcto. La i
 
 - Se eliminó la exclusión ciega de rutas recordadas como organizadas: ahora se vuelven a escanear para reparar nombres modificados o no canónicos.
 - Se añadieron colisiones de destino case-insensitive para reproducir correctamente el comportamiento de Windows incluso en CI Linux.
+
+- Se reconocen como equivalentes las carpetas de temporada habituales (`Banshee T3`, `Banshee Temporada 3`, `Banshee Season 3`, `Temporada 3`, `Season 3`, `T3`) para reutilizarlas y no crear duplicados.
+- Los episodios con número cero quedan en revisión y nunca se organizan automáticamente.
