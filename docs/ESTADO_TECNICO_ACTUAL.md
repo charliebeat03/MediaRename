@@ -1,5 +1,8 @@
 # Estado técnico de MediaRename
 
+## Versión candidata
+- Metadatos del paquete: `1.0.0rc4.post1` (RC4.4.1).
+
 ## Base de trabajo
 - Base funcional: MediaRename RC4.4, extraída desde `MediaRename_RC4_4_bibliotecas_organizadas.zip`.
 - Rama de integración: `work/rc44-bootstrap`.
