@@ -1,4 +1,5 @@
 """Pruebas de carga con archivos pequeños sintéticos; no leen multimedia real."""
+import os
 from mediarename.core.models import VideoFile, Identification
 from mediarename.core.organizer import Organizer
 from mediarename.data.database import Database
@@ -13,7 +14,10 @@ def test_stress_1200_files_scan_database_plan_and_move(tmp_path):
     job = db.start_scan(str(source_dir), str(destination_dir))
     videos = []
     identifications = []
-    for episode in range(1, 1201):
+    # Linux ejecuta la carga completa; Windows conserva una simulación más breve
+    # para validar el sistema de archivos sin alargar innecesariamente CI.
+    count = 100 if os.environ.get('MEDIARENAME_CI_WINDOWS') == '1' else 1200
+    for episode in range(1, count + 1):
         name = f'Banshee S01E{episode:04d}.mkv'
         path = source_dir / name
         path.write_bytes(b'x' * 128)
@@ -26,17 +30,17 @@ def test_stress_1200_files_scan_database_plan_and_move(tmp_path):
 
     organizer = Organizer(db)
     plan = organizer.build_plan(job)
-    assert len(plan) == 1200
+    assert len(plan) == count
     assert not organizer.validate_plan(plan)
     moved, failures = organizer.execute(plan)
-    assert moved == 1200
+    assert moved == count
     assert failures == []
     assert not list(source_dir.glob('*.mkv'))
-    assert len(list((destination_dir / 'Banshee' / 'Banshee T1').glob('*.mkv'))) == 1200
+    assert len(list((destination_dir / 'Banshee' / 'Banshee T1').glob('*.mkv'))) == count
     assert all(not (destination_dir / 'Banshee' / 'Banshee T1' / f'{episode:02d}-Banshee T1.mkv').exists()
-               for episode in range(1201, 1210))
+               for episode in range(count + 1, count + 10))
     with db.connect() as conn:
-        assert conn.execute("SELECT COUNT(*) FROM file_operations WHERE status='completed'").fetchone()[0] == 1200
+        assert conn.execute("SELECT COUNT(*) FROM file_operations WHERE status='completed'").fetchone()[0] == count
         assert conn.execute("SELECT COUNT(*) FROM media_files WHERE status='organized'").fetchone()[0] == 1200
 
 
