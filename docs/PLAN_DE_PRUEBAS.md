@@ -40,7 +40,9 @@
 
 ## Interfaz
 - [ ] Abrir la aplicación en Windows 10/11.
-- [ ] Confirmar la barra ondulada y el brillo del estado.
+- [x] Smoke test Qt offscreen: barra ondulada inicia/detiene animación y conserva valor.
+- [x] Smoke test Qt offscreen: brillo del estado inicia/detiene animación.
+- [ ] Verificación visual real de la barra y el brillo en Windows.
 - [ ] Confirmar progreso indeterminado mientras no se conoce el total.
 - [ ] Confirmar avance numérico durante escaneo y movimiento.
 - [ ] Cancelar en cada fase y comprobar mensaje final.
