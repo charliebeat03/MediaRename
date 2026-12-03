@@ -5,9 +5,13 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from PyQt5.QtWidgets import QApplication
 from mediarename.ui.main_window import WaveProgressBar, ShimmerLabel
 
+_APP = None
 
 def _app():
-    return QApplication.instance() or QApplication([])
+    global _APP
+    if _APP is None:
+        _APP = QApplication.instance() or QApplication([])
+    return _APP
 
 
 def test_wave_progress_bar_preserves_busy_animation_and_progress_value():
