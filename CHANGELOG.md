@@ -80,3 +80,16 @@ Validación en entorno Linux: 54 pruebas aprobadas y `compileall` correcto. La i
 - La simulación, el resultado y la notificación informan cuántos archivos se omitieron por estar organizados.
 - Añadidas pruebas para series ya organizadas, novelas canónicas y colecciones mixtas.
 - Validación: 63 pruebas aprobadas y `compileall` correcto. La prueba de estrés de 100 000 archivos y la validación interactiva en Windows no se ejecutaron.
+
+
+## RC4.4.1 — correcciones de regresión sobre la base RC4.4
+- La base de trabajo parte de los archivos extraídos del ZIP RC4.4; se conserva el diseño y la implementación de la barra ondulada con pulso luminoso de estado.
+- Los nombres de series con marcadores explícitos se normalizan mediante la plantilla de salida. Ejemplo: `banshee 3x09.mkv` -> `Banshee/Banshee T3/09-Banshee T3.mkv` (respetando el nombre de colección confirmado y la configuración de plantillas).
+- Se eliminó la excepción que dejaba sin renombrar archivos solo porque ya contenían `SxxExx` o `NxN`.
+- La detección de biblioteca organizada ahora verifica también que el nombre del archivo sea canónico; un archivo dentro de la carpeta correcta pero con nombre incorrecto se vuelve a planificar.
+- Los directorios existentes se reutilizan sin duplicarlos por diferencias de mayúsculas/minúsculas.
+- Los vídeos desconocidos o ambiguos ya no se mueven a `_PENDIENTE_REVISION`: permanecen intactos hasta una confirmación del usuario.
+- Se eliminó del BAT de inicio el reinicio destructivo de SQLite. La base persistente, alias, historial y preferencias se conservan.
+- La cancelación en movimiento por hard-link se vuelve a comprobar después de crear el enlace y antes de eliminar el origen; si se cancela, se retira solo el enlace nuevo y se conserva el original.
+- Se añadieron pruebas de regresión para `banshee 3x09`, `009 banshee 3x09`, título numérico `1899`, carpetas existentes, nombres no canónicos y cancelación tras hard-link.
+- GitHub Actions pasa a ejecutar compilación y pruebas en Ubuntu y Windows con Python 3.12.
