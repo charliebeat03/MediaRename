@@ -228,7 +228,7 @@ def test_hardlink_failure_uses_exclusive_copy_fallback(tmp_path, monkeypatch):
     monkeypatch.setattr(organizer_module.os, 'link', unsupported_link)
     moved, errors = Organizer(db).execute(Organizer(db).build_plan(job))
     assert moved == 1 and not errors
-    destination = tmp_path / 'library' / 'Show' / 'Show T1' / 'Show S01E03.mkv'
+    destination = tmp_path / 'library' / 'Show' / 'Show T1' / '03-Show T1.mkv'
     assert not source.exists()
     assert destination.read_bytes() == b'video-fixture'
     monkeypatch.setattr(organizer_module.os, 'link', real_link)
@@ -357,7 +357,7 @@ def test_fake_intermediate_extension_is_removed_but_real_extension_is_preserved(
     db.save_identifications(job, [info])
     db.finish_scan(job, 1, 'completed')
     plan = Organizer(db).build_plan(job)
-    assert Path(plan[0].destination).name == 'La Casa de Papel S01E03.avi'
+    assert Path(plan[0].destination).name == '03-La Casa de Papel T1.avi'
 
 
 def test_already_organized_series_is_skipped_without_moving_or_review(tmp_path):
