@@ -228,6 +228,7 @@ class Organizer:
             if safe:
                 if self._is_already_organized(row, source, title, collection_type, season):
                     self.skipped_already_organized += 1
+                    self.database.mark_media_organized(int(row['media_id']))
                     continue
                 clean_title = self._safe_component(title)
                 values = {'title': clean_title, 'season': int(season or 0),
