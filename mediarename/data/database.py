@@ -1,0 +1,610 @@
+from __future__ import annotations
+import sqlite3
+from pathlib import Path
+from contextlib import contextmanager
+
+SCHEMA_VERSION = 6
+
+class DatabaseCancelled(Exception):
+    pass
+
+class Database:
+    def __init__(self, path: str | Path):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.initialize()
+
+    @contextmanager
+    def connect(self):
+        conn = sqlite3.connect(self.path, timeout=30)
+        conn.row_factory = sqlite3.Row
+        conn.execute('PRAGMA foreign_keys=ON')
+        conn.execute('PRAGMA busy_timeout=30000')
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def initialize(self):
+        with self.connect() as db:
+            db.execute('PRAGMA journal_mode=WAL')
+            version = db.execute('PRAGMA user_version').fetchone()[0]
+            if version < 1:
+                db.executescript('''
+                CREATE TABLE IF NOT EXISTS app_settings(setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+                CREATE TABLE IF NOT EXISTS scan_jobs(id INTEGER PRIMARY KEY, source_path TEXT NOT NULL, destination_path TEXT NOT NULL, started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, finished_at TEXT, status TEXT NOT NULL DEFAULT 'running', files_scanned INTEGER NOT NULL DEFAULT 0, files_for_review INTEGER NOT NULL DEFAULT 0, error_message TEXT);
+                CREATE TABLE IF NOT EXISTS collections(id INTEGER PRIMARY KEY, title TEXT NOT NULL, normalized_title TEXT NOT NULL, collection_type TEXT NOT NULL CHECK(collection_type IN ('series','novel','unknown')), destination_path TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(normalized_title, collection_type));
+                CREATE TABLE IF NOT EXISTS seasons(id INTEGER PRIMARY KEY, collection_id INTEGER NOT NULL REFERENCES collections(id), season_number INTEGER NOT NULL CHECK(season_number >= 0), display_name TEXT, destination_path TEXT, UNIQUE(collection_id, season_number));
+                CREATE TABLE IF NOT EXISTS media_files(id INTEGER PRIMARY KEY, scan_job_id INTEGER REFERENCES scan_jobs(id), original_path TEXT NOT NULL, current_path TEXT NOT NULL, original_name TEXT NOT NULL, extension TEXT NOT NULL, file_size INTEGER NOT NULL, modified_utc TEXT NOT NULL, collection_id INTEGER REFERENCES collections(id), season_id INTEGER REFERENCES seasons(id), episode_number INTEGER, confidence REAL, status TEXT NOT NULL DEFAULT 'scanned', context_signature TEXT NOT NULL DEFAULT '', UNIQUE(current_path));
+                CREATE TABLE IF NOT EXISTS aliases(id INTEGER PRIMARY KEY, collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE, alias TEXT NOT NULL, normalized_alias TEXT NOT NULL, UNIQUE(collection_id, normalized_alias));
+                CREATE TABLE IF NOT EXISTS learned_rules(id INTEGER PRIMARY KEY, scope TEXT NOT NULL CHECK(scope IN ('global','collection','provider')), collection_id INTEGER REFERENCES collections(id) ON DELETE CASCADE, provider_key TEXT, rule_type TEXT NOT NULL, rule_value TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+                CREATE TABLE IF NOT EXISTS identification_results(id INTEGER PRIMARY KEY, media_file_id INTEGER NOT NULL REFERENCES media_files(id) ON DELETE CASCADE, title_candidate TEXT, season_number INTEGER, episode_number INTEGER, collection_type TEXT NOT NULL, matched_pattern TEXT, confidence INTEGER NOT NULL CHECK(confidence BETWEEN 0 AND 100), status TEXT NOT NULL, reasons TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(media_file_id));
+                CREATE TABLE IF NOT EXISTS review_items(id INTEGER PRIMARY KEY, media_file_id INTEGER NOT NULL REFERENCES media_files(id) ON DELETE CASCADE, reason TEXT NOT NULL, description TEXT, status TEXT NOT NULL DEFAULT 'pending', resolution TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+                CREATE TABLE IF NOT EXISTS expected_episodes(id INTEGER PRIMARY KEY, collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE, season_number INTEGER, expected_total INTEGER NOT NULL CHECK(expected_total > 0), UNIQUE(collection_id, season_number));
+                CREATE TABLE IF NOT EXISTS missing_episodes(id INTEGER PRIMARY KEY, collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE, season_number INTEGER, episode_number INTEGER NOT NULL, detected_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(collection_id, season_number, episode_number));
+                CREATE TABLE IF NOT EXISTS file_operations(id INTEGER PRIMARY KEY, media_file_id INTEGER NOT NULL REFERENCES media_files(id), operation_type TEXT NOT NULL, source_path TEXT NOT NULL, destination_path TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', error_message TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, completed_at TEXT);
+                CREATE TABLE IF NOT EXISTS operation_history(id INTEGER PRIMARY KEY, operation_id INTEGER NOT NULL REFERENCES file_operations(id), event_type TEXT NOT NULL, details TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+                CREATE INDEX IF NOT EXISTS ix_media_collection ON media_files(collection_id);
+                CREATE INDEX IF NOT EXISTS ix_media_season_episode ON media_files(season_id, episode_number);
+                CREATE INDEX IF NOT EXISTS ix_review_status ON review_items(status);
+                PRAGMA user_version=1;
+                ''')
+                version = 1
+            if version < 2:
+                db.executescript('''
+                CREATE TABLE IF NOT EXISTS scan_job_warnings(id INTEGER PRIMARY KEY, scan_job_id INTEGER NOT NULL REFERENCES scan_jobs(id) ON DELETE CASCADE, message TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+                CREATE INDEX IF NOT EXISTS ix_scan_jobs_started ON scan_jobs(started_at DESC);
+                PRAGMA user_version=2;
+                ''')
+                version = 2
+            if version < 3:
+                db.executescript('''
+                -- Completa esquemas creados por las versiones C# 0.1/0.2.
+                CREATE TABLE IF NOT EXISTS aliases(id INTEGER PRIMARY KEY, collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE, alias TEXT NOT NULL, normalized_alias TEXT NOT NULL, UNIQUE(collection_id, normalized_alias));
+                CREATE TABLE IF NOT EXISTS learned_rules(id INTEGER PRIMARY KEY, scope TEXT NOT NULL CHECK(scope IN ('global','collection','provider')), collection_id INTEGER REFERENCES collections(id) ON DELETE CASCADE, provider_key TEXT, rule_type TEXT NOT NULL, rule_value TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+                CREATE TABLE IF NOT EXISTS identification_results(id INTEGER PRIMARY KEY, media_file_id INTEGER NOT NULL REFERENCES media_files(id) ON DELETE CASCADE, title_candidate TEXT, season_number INTEGER, episode_number INTEGER, collection_type TEXT NOT NULL, matched_pattern TEXT, confidence INTEGER NOT NULL CHECK(confidence BETWEEN 0 AND 100), status TEXT NOT NULL, reasons TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(media_file_id));
+                CREATE TABLE IF NOT EXISTS expected_episodes(id INTEGER PRIMARY KEY, collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE, season_number INTEGER, expected_total INTEGER NOT NULL CHECK(expected_total > 0), UNIQUE(collection_id, season_number));
+                CREATE TABLE IF NOT EXISTS missing_episodes(id INTEGER PRIMARY KEY, collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE, season_number INTEGER, episode_number INTEGER NOT NULL, detected_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(collection_id, season_number, episode_number));
+                CREATE INDEX IF NOT EXISTS ix_media_scan_job ON media_files(scan_job_id);
+                CREATE INDEX IF NOT EXISTS ix_identification_status ON identification_results(status);
+                CREATE INDEX IF NOT EXISTS ix_alias_normalized ON aliases(normalized_alias);
+                PRAGMA user_version=3;
+                ''')
+                version = 3
+            if version < 4:
+                columns = {row['name'] for row in db.execute('PRAGMA table_info(media_files)').fetchall()}
+                if 'context_signature' not in columns:
+                    db.execute("ALTER TABLE media_files ADD COLUMN context_signature TEXT NOT NULL DEFAULT ''")
+                db.execute('PRAGMA user_version=4')
+                version = 4
+            if version < 5:
+                db.executescript('''
+                CREATE INDEX IF NOT EXISTS ix_expected_collection_season ON expected_episodes(collection_id, season_number);
+                CREATE INDEX IF NOT EXISTS ix_missing_collection_season ON missing_episodes(collection_id, season_number, episode_number);
+                PRAGMA user_version=5;
+                ''')
+                version = 5
+            if version < 6:
+                db.executescript('''
+                CREATE INDEX IF NOT EXISTS ix_file_operations_status ON file_operations(status, created_at DESC);
+                CREATE INDEX IF NOT EXISTS ix_file_operations_media ON file_operations(media_file_id, created_at DESC);
+                CREATE INDEX IF NOT EXISTS ix_operation_history_operation ON operation_history(operation_id, created_at);
+                PRAGMA user_version=6;
+                ''')
+
+    def save_confirmed_alias(self, collection_title: str, collection_type: str, alias: str) -> int:
+        """Guarda un alias confirmado asociado a una colección, no globalmente."""
+        from mediarename.core.identification import normalize_collection_name
+        title = collection_title.strip()
+        alias_text = alias.strip()
+        if not title or not alias_text:
+            raise ValueError('El nombre de colección y el alias son obligatorios.')
+        if collection_type not in {'series', 'novel', 'unknown'}:
+            raise ValueError('Tipo de colección no válido.')
+        normalized_title = normalize_collection_name(title)
+        normalized_alias = normalize_collection_name(alias_text)
+        if not normalized_title or not normalized_alias:
+            raise ValueError('El nombre o alias no contiene caracteres válidos.')
+        with self.connect() as db:
+            collection = db.execute('SELECT id FROM collections WHERE normalized_title=? AND collection_type=? ORDER BY id LIMIT 1',
+                                    (normalized_title, collection_type)).fetchone()
+            if collection:
+                collection_id = int(collection['id'])
+                db.execute('UPDATE collections SET title=? WHERE id=?', (title, collection_id))
+            else:
+                cursor = db.execute('INSERT INTO collections(title,normalized_title,collection_type) VALUES(?,?,?)',
+                                   (title, normalized_title, collection_type))
+                collection_id = int(cursor.lastrowid)
+            existing_alias = db.execute('SELECT id FROM aliases WHERE collection_id=? AND normalized_alias=? ORDER BY id LIMIT 1',
+                                        (collection_id, normalized_alias)).fetchone()
+            if existing_alias:
+                db.execute('UPDATE aliases SET alias=? WHERE id=?', (alias_text, existing_alias['id']))
+            else:
+                db.execute('INSERT INTO aliases(collection_id,alias,normalized_alias) VALUES(?,?,?)',
+                           (collection_id, alias_text, normalized_alias))
+            return collection_id
+
+    def get_confirmed_aliases(self) -> dict[str, str]:
+        """Devuelve alias exactos; si hay colisión entre colecciones se omite."""
+        from mediarename.core.identification import normalize_collection_name
+        with self.connect() as db:
+            rows = db.execute("""SELECT a.normalized_alias, c.title
+                FROM aliases a JOIN collections c ON c.id=a.collection_id
+                ORDER BY a.id""").fetchall()
+        candidates: dict[str, set[str]] = {}
+        for row in rows:
+            key = row['normalized_alias'] or normalize_collection_name(row['title'])
+            candidates.setdefault(key, set()).add(row['title'])
+        return {key: next(iter(titles)) for key, titles in candidates.items() if len(titles) == 1}
+
+    def get_confirmed_alias_details(self) -> dict[str, tuple[str, str]]:
+        """Alias exactos con tipo de colección; colisiones quedan sin aplicar."""
+        with self.connect() as db:
+            rows = db.execute("""SELECT a.normalized_alias, c.title, c.collection_type
+                FROM aliases a JOIN collections c ON c.id=a.collection_id ORDER BY a.id""").fetchall()
+        candidates: dict[str, set[tuple[str, str]]] = {}
+        for row in rows:
+            candidates.setdefault(row['normalized_alias'], set()).add((row['title'], row['collection_type']))
+        return {key: next(iter(values)) for key, values in candidates.items() if len(values) == 1}
+
+    def list_aliases(self):
+        with self.connect() as db:
+            return [dict(row) for row in db.execute("""SELECT a.id, a.alias, c.title AS collection_title,
+                c.collection_type FROM aliases a JOIN collections c ON c.id=a.collection_id
+                ORDER BY c.title COLLATE NOCASE, a.alias COLLATE NOCASE""").fetchall()]
+
+    def delete_alias(self, alias_id: int) -> bool:
+        with self.connect() as db:
+            cursor = db.execute('DELETE FROM aliases WHERE id=?', (alias_id,))
+            return cursor.rowcount > 0
+
+    def get_setting(self, key: str, default: str = '') -> str:
+        with self.connect() as db:
+            row = db.execute('SELECT setting_value FROM app_settings WHERE setting_key=?', (key,)).fetchone()
+            return row['setting_value'] if row else default
+
+    def save_setting(self, key: str, value: str):
+        with self.connect() as db:
+            db.execute('''INSERT INTO app_settings(setting_key,setting_value) VALUES(?,?)
+                ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value, updated_at=CURRENT_TIMESTAMP''', (key, value))
+
+    def start_scan(self, source: str, destination: str) -> int:
+        with self.connect() as db:
+            cur = db.execute('INSERT INTO scan_jobs(source_path,destination_path,status) VALUES(?,?,?)', (str(Path(source).resolve()), str(Path(destination).resolve()), 'running'))
+            return int(cur.lastrowid)
+
+    def store_scan(self, job_id: int, videos, warnings, context_signatures: dict[str, str] | None = None, cancel_event=None):
+        """Actualiza la caché y devuelve solo vídeos nuevos, modificados o sin identificar.
+
+        No depende de UNIQUE(current_path): las bases C# 0.1 no tenían ese índice.
+        """
+        pending_identification = []
+        with self.connect() as db:
+            for index, video in enumerate(videos, 1):
+                if cancel_event is not None and index % 50 == 0 and cancel_event.is_set():
+                    raise DatabaseCancelled('Escaneo cancelado durante el registro de archivos.')
+                existing = db.execute(
+                    'SELECT id, file_size, modified_utc, context_signature FROM media_files WHERE current_path=? ORDER BY id DESC LIMIT 1',
+                    (video.full_path,)
+                ).fetchone()
+                if existing:
+                    media_id = existing['id']
+                    signature = (context_signatures or {}).get(video.full_path, '')
+                    unchanged = (existing['file_size'] == video.size_bytes and
+                                 existing['modified_utc'] == video.modified_utc and
+                                 existing['context_signature'] == signature)
+                    has_identification = db.execute(
+                        'SELECT 1 FROM identification_results WHERE media_file_id=?', (media_id,)
+                    ).fetchone() is not None
+                    db.execute("""UPDATE media_files SET scan_job_id=?, original_path=?, original_name=?,
+                        extension=?, file_size=?, modified_utc=?, context_signature=?, status='scanned' WHERE id=?""",
+                        (job_id, video.full_path, video.file_name, video.extension,
+                         video.size_bytes, video.modified_utc, signature, media_id))
+                    if not unchanged or not has_identification:
+                        db.execute('DELETE FROM identification_results WHERE media_file_id=?', (media_id,))
+                        db.execute("UPDATE review_items SET status='stale' WHERE media_file_id=? AND status='pending'", (media_id,))
+                        pending_identification.append(video)
+                else:
+                    db.execute("""INSERT INTO media_files(scan_job_id,original_path,current_path,original_name,
+                        extension,file_size,modified_utc,context_signature,status) VALUES(?,?,?,?,?,?,?,?,'scanned')""",
+                        (job_id, video.full_path, video.full_path, video.file_name,
+                         video.extension, video.size_bytes, video.modified_utc,
+                         (context_signatures or {}).get(video.full_path, '')))
+                    pending_identification.append(video)
+            db.executemany('INSERT INTO scan_job_warnings(scan_job_id,message) VALUES(?,?)',
+                           [(job_id, warning) for warning in warnings])
+        return pending_identification
+
+    def load_identifications(self, job_id: int):
+        from mediarename.core.models import Identification
+        with self.connect() as db:
+            rows = db.execute("""SELECT m.current_path, r.title_candidate, r.season_number,
+                r.episode_number, r.collection_type, r.matched_pattern, r.confidence, r.status, r.reasons
+                FROM media_files m JOIN identification_results r ON r.media_file_id=m.id
+                WHERE m.scan_job_id=? ORDER BY m.current_path COLLATE NOCASE""", (job_id,)).fetchall()
+        results = {}
+        for row in rows:
+            reasons = tuple(part.strip() for part in (row['reasons'] or '').split('|') if part.strip())
+            results[row['current_path']] = Identification(
+                row['current_path'], row['title_candidate'], row['season_number'], row['episode_number'],
+                row['collection_type'], row['matched_pattern'], row['confidence'], row['status'], reasons)
+        return results
+
+    def flag_duplicate_episodes(self, job_id: int, identifications, cancel_event=None):
+        """Marca coincidencias de colección/temporada/episodio para revisión manual."""
+        from collections import defaultdict
+        from dataclasses import replace
+        from mediarename.core.identification import normalize_collection_name
+        groups = defaultdict(list)
+        for index, item in enumerate(identifications, 1):
+            if cancel_event is not None and index % 100 == 0 and cancel_event.is_set():
+                raise DatabaseCancelled('Análisis de duplicados cancelado.')
+            if item.title and item.episode is not None:
+                key = (normalize_collection_name(item.title), item.season, item.episode, item.collection_type)
+                groups[key].append(item)
+        duplicates = {item.original_path for group in groups.values() if len(group) > 1 for item in group}
+        if not duplicates:
+            return identifications
+        updated = []
+        with self.connect() as db:
+            for index, item in enumerate(identifications, 1):
+                if cancel_event is not None and index % 100 == 0 and cancel_event.is_set():
+                    raise DatabaseCancelled('Actualización de duplicados cancelada.')
+                if item.original_path not in duplicates:
+                    updated.append(item)
+                    continue
+                reason = 'Posible duplicado: existe otro archivo con la misma colección, temporada y episodio.'
+                media = db.execute('SELECT id FROM media_files WHERE scan_job_id=? AND current_path=? ORDER BY id DESC LIMIT 1',
+                                   (job_id, item.original_path)).fetchone()
+                if media:
+                    row = db.execute('SELECT reasons FROM identification_results WHERE media_file_id=?',
+                                     (media['id'],)).fetchone()
+                    existing_reasons = row['reasons'] or '' if row else ''
+                    combined = ' | '.join(part for part in (existing_reasons, reason) if part)
+                    db.execute("UPDATE identification_results SET status='review', reasons=? WHERE media_file_id=?",
+                               (combined, media['id']))
+                    pending = db.execute("SELECT 1 FROM review_items WHERE media_file_id=? AND status='pending' LIMIT 1",
+                                         (media['id'],)).fetchone()
+                    if not pending:
+                        db.execute('INSERT INTO review_items(media_file_id,reason) VALUES(?,?)', (media['id'], reason))
+                reasons = tuple(dict.fromkeys((*item.reasons, reason)))
+                updated.append(replace(item, status='review', reasons=reasons))
+        return updated
+
+    def list_pending_reviews(self):
+        """Lista revisiones pendientes junto con el archivo y su identificación actual."""
+        with self.connect() as db:
+            rows = db.execute("""SELECT r.id AS review_id, r.reason, r.description,
+                m.id AS media_id, m.current_path, m.original_name,
+                i.title_candidate, i.season_number, i.episode_number,
+                i.collection_type, i.confidence, i.reasons
+                FROM review_items r JOIN media_files m ON m.id=r.media_file_id
+                LEFT JOIN identification_results i ON i.media_file_id=m.id
+                WHERE r.status='pending' ORDER BY r.created_at, r.id""").fetchall()
+            return [dict(row) for row in rows]
+
+    def resolve_review(self, review_id: int, *, title: str, collection_type: str,
+                       season: int | None, episode: int, save_alias: str | None = None):
+        """Confirma manualmente una identificación; no mueve ni renombra el archivo."""
+        from mediarename.core.identification import normalize_collection_name
+        title = title.strip()
+        if not title or collection_type not in {'series', 'novel'}:
+            raise ValueError('Indica un título y selecciona serie o novela.')
+        if episode < 1 or (season is not None and season < 0):
+            raise ValueError('Temporada o episodio no válido.')
+        normalized = normalize_collection_name(title)
+        if not normalized:
+            raise ValueError('El título no contiene caracteres válidos.')
+        with self.connect() as db:
+            review = db.execute("""SELECT r.media_file_id, m.original_name FROM review_items r
+                JOIN media_files m ON m.id=r.media_file_id
+                WHERE r.id=? AND r.status='pending'""", (review_id,)).fetchone()
+            if not review:
+                raise ValueError('La revisión ya no está pendiente o no existe.')
+            db.execute("""INSERT INTO collections(title,normalized_title,collection_type)
+                VALUES(?,?,?) ON CONFLICT(normalized_title,collection_type) DO UPDATE SET title=excluded.title""",
+                (title, normalized, collection_type))
+            collection_id = db.execute('SELECT id FROM collections WHERE normalized_title=? AND collection_type=?',
+                                       (normalized, collection_type)).fetchone()['id']
+            season_id = None
+            if season is not None:
+                db.execute("""INSERT INTO seasons(collection_id,season_number,display_name)
+                    VALUES(?,?,?) ON CONFLICT(collection_id,season_number) DO NOTHING""",
+                    (collection_id, season, f'Temporada {season}'))
+                season_id = db.execute('SELECT id FROM seasons WHERE collection_id=? AND season_number=?',
+                                       (collection_id, season)).fetchone()['id']
+            db.execute('UPDATE media_files SET collection_id=?,season_id=?,episode_number=?,status=? WHERE id=?',
+                       (collection_id, season_id, episode, 'reviewed', review['media_file_id']))
+            db.execute("""UPDATE identification_results SET title_candidate=?,season_number=?,episode_number=?,
+                collection_type=?,confidence=100,status='confirmed',reasons=? WHERE media_file_id=?""",
+                (title, season, episode, collection_type, 'Confirmado manualmente por el usuario.', review['media_file_id']))
+            db.execute("""UPDATE review_items SET status='resolved',resolution=?,description=? WHERE id=?""",
+                       ('Identificación confirmada manualmente', title, review_id))
+            if save_alias and save_alias.strip():
+                alias = save_alias.strip()
+                alias_norm = normalize_collection_name(alias)
+                if alias_norm:
+                    db.execute("""INSERT INTO aliases(collection_id,alias,normalized_alias) VALUES(?,?,?)
+                        ON CONFLICT(collection_id,normalized_alias) DO UPDATE SET alias=excluded.alias""",
+                        (collection_id, alias, alias_norm))
+            db.execute("""INSERT INTO learned_rules(scope,collection_id,rule_type,rule_value)
+                VALUES('collection',?,'manual_confirmation',?)""",
+                (collection_id, f"{review['original_name']} => {title} [{collection_type}]"))
+
+    def dismiss_review(self, review_id: int, reason: str = 'Descartado por el usuario') -> bool:
+        with self.connect() as db:
+            cursor = db.execute("UPDATE review_items SET status='dismissed',resolution=? WHERE id=? AND status='pending'",
+                                (reason, review_id))
+            return cursor.rowcount > 0
+
+    def finish_scan(self, job_id: int, count: int, status: str, error: str | None = None, review_count: int = 0):
+        with self.connect() as db:
+            db.execute('UPDATE scan_jobs SET finished_at=CURRENT_TIMESTAMP,status=?,files_scanned=?,files_for_review=?,error_message=? WHERE id=?', (status,count,review_count,error,job_id))
+
+    def save_expected_total(self, title: str, collection_type: str, season_number: int | None, expected_total: int) -> int:
+        """Registra el total conocido; no modifica ni renumera archivos."""
+        from mediarename.core.identification import normalize_collection_name
+        title = title.strip()
+        if not title or collection_type not in {"series", "novel"}:
+            raise ValueError("Indica un título y un tipo de colección válido.")
+        if expected_total < 1:
+            raise ValueError("El total esperado debe ser mayor que cero.")
+        if collection_type == "novel" and season_number is not None:
+            raise ValueError("Las novelas no utilizan temporadas.")
+        if collection_type == "series" and season_number is None:
+            raise ValueError("Para una serie debes indicar la temporada.")
+        normalized = normalize_collection_name(title)
+        with self.connect() as db:
+            existing = db.execute('SELECT id FROM collections WHERE normalized_title=? AND collection_type=? ORDER BY id LIMIT 1',
+                                   (normalized, collection_type)).fetchone()
+            if existing:
+                collection_id = existing['id']
+                db.execute('UPDATE collections SET title=? WHERE id=?', (title, collection_id))
+            else:
+                collection_id = db.execute('INSERT INTO collections(title,normalized_title,collection_type) VALUES(?,?,?)',
+                                           (title, normalized, collection_type)).lastrowid
+            db.execute("""INSERT INTO expected_episodes(collection_id,season_number,expected_total) VALUES(?,?,?)
+                ON CONFLICT(collection_id,season_number) DO UPDATE SET expected_total=excluded.expected_total""",
+                (collection_id, season_number, expected_total))
+            return int(collection_id)
+
+    def get_missing_episode_report(self, scan_job_id: int | None = None):
+        """Calcula faltantes SOLO para colecciones/temporadas presentes en el escaneo indicado.
+
+        Si scan_job_id es None conserva el modo histórico global para herramientas internas.
+        La interfaz siempre debe pasar el ID del escaneo recién ejecutado.
+        """
+        with self.connect() as db:
+            where_job = " AND m.scan_job_id=?" if scan_job_id is not None else ""
+            params = (scan_job_id,) if scan_job_id is not None else ()
+            rows = db.execute("""SELECT c.id collection_id,c.title,c.collection_type,
+                i.season_number season_number,i.episode_number episode_number,
+                m.status media_status,i.status identification_status,i.confidence
+                FROM media_files m JOIN identification_results i ON i.media_file_id=m.id
+                JOIN collections c ON c.id=m.collection_id
+                WHERE i.episode_number IS NOT NULL AND i.episode_number > 0
+                  AND i.status IN ('auto_candidate','confirmed')
+                  AND (i.status='confirmed' OR i.confidence>=90)""" + where_job +
+                " ORDER BY c.title COLLATE NOCASE,i.season_number,i.episode_number", params).fetchall()
+            # No incorporar temporadas que solo existan en la base histórica:
+            # los totales esperados se aplican únicamente a grupos observados.
+            expected_rows = db.execute("""SELECT e.collection_id,e.season_number,e.expected_total,c.title,c.collection_type
+                FROM expected_episodes e JOIN collections c ON c.id=e.collection_id""").fetchall()
+        grouped = {}
+        for row in rows:
+            key = (row['collection_id'], row['season_number'])
+            grouped.setdefault(key, {
+                'collection_id': row['collection_id'], 'title': row['title'],
+                'collection_type': row['collection_type'], 'season': row['season_number'],
+                'episodes': set(), 'expected_total': None
+            })['episodes'].add(int(row['episode_number']))
+        for row in expected_rows:
+            key = (row['collection_id'], row['season_number'])
+            # Un catálogo de episodios nunca debe crear un faltante de una
+            # temporada que el usuario no incluyó en esta operación.
+            if key in grouped:
+                grouped[key]['expected_total'] = int(row['expected_total'])
+        report = []
+        with self.connect() as db:
+            db.execute('DELETE FROM missing_episodes')
+            for item in grouped.values():
+                episodes = item['episodes']
+                expected = item['expected_total']
+                if not episodes:
+                    missing = list(range(1, expected + 1)) if expected else []
+                else:
+                    upper = expected if expected is not None else max(episodes)
+                    # La numeración de capítulos comienza en 1. Sin total esperado
+                    # se detectan huecos desde el primer capítulo hasta el último visto;
+                    # no se inventan capítulos finales que aún no se han declarado.
+                    lower = 1
+                    missing = [n for n in range(lower, upper + 1) if n not in episodes]
+                item['episodes'] = sorted(episodes)
+                item['missing'] = missing
+                if missing:
+                    for number in missing:
+                        db.execute("""INSERT OR IGNORE INTO missing_episodes(collection_id,season_number,episode_number)
+                            VALUES(?,?,?)""", (item['collection_id'], item['season'], number))
+                report.append(item)
+        return sorted(report, key=lambda x: (x['title'].casefold(), -1 if x['season'] is None else x['season']))
+
+    def export_missing_episodes_txt(self, destination: str | Path, scan_job_id: int | None = None) -> int:
+        """Exporta el informe del escaneo indicado; evita mezclar ejecuciones anteriores."""
+        report = self.get_missing_episode_report(scan_job_id)
+        lines = ["MEDIARENAME - CAPÍTULOS FALTANTES", "=" * 36, ""]
+        groups_with_missing = [item for item in report if item['missing']]
+        if not groups_with_missing:
+            lines.append("No se detectaron capítulos faltantes con la información disponible.")
+        for item in groups_with_missing:
+            label = item['title']
+            if item['collection_type'] == 'series' and item['season'] is not None:
+                label += f" - Temporada {item['season']}"
+            lines.append(label)
+            lines.append("Faltan: " + ", ".join(f"{n:02d}" for n in item['missing']))
+            if item['expected_total'] is None:
+                lines.append("Nota: solo se comprobaron huecos entre episodios identificados; no se infieren episodios finales.")
+            lines.append("")
+        path = Path(destination)
+        path.write_text("\n".join(lines), encoding="utf-8-sig")
+        return len(groups_with_missing)
+
+    def save_identifications(self, job_id: int, identifications, cancel_event=None):
+        with self.connect() as db:
+            for index, item in enumerate(identifications, 1):
+                if cancel_event is not None and index % 50 == 0 and cancel_event.is_set():
+                    raise DatabaseCancelled('Guardado de identificaciones cancelado.')
+                media = db.execute('SELECT id FROM media_files WHERE scan_job_id=? AND current_path=? ORDER BY id DESC LIMIT 1', (job_id,item.original_path)).fetchone()
+                if not media:
+                    continue
+                collection_id = None
+                season_id = None
+                if item.title and item.collection_type in {'series', 'novel'} and item.episode is not None and (item.status == 'confirmed' or (item.status == 'auto_candidate' and item.confidence >= 90)):
+                    from mediarename.core.identification import normalize_collection_name
+                    normalized_title = normalize_collection_name(item.title)
+                    existing_collection = db.execute('SELECT id FROM collections WHERE normalized_title=? AND collection_type=? ORDER BY id LIMIT 1',
+                        (normalized_title, item.collection_type)).fetchone()
+                    if existing_collection:
+                        collection_id = existing_collection['id']
+                        db.execute('UPDATE collections SET title=? WHERE id=?', (item.title, collection_id))
+                    else:
+                        collection_id = db.execute('INSERT INTO collections(title,normalized_title,collection_type) VALUES(?,?,?)',
+                            (item.title, normalized_title, item.collection_type)).lastrowid
+                    if item.season is not None:
+                        existing_season = db.execute('SELECT id FROM seasons WHERE collection_id=? AND season_number=? ORDER BY id LIMIT 1',
+                            (collection_id, item.season)).fetchone()
+                        if existing_season:
+                            season_id = existing_season['id']
+                        else:
+                            season_id = db.execute('INSERT INTO seasons(collection_id,season_number,display_name) VALUES(?,?,?)',
+                                (collection_id, item.season, f'Temporada {item.season}')).lastrowid
+                    db.execute('UPDATE media_files SET collection_id=?,season_id=?,episode_number=?,confidence=?,status=? WHERE id=?',
+                        (collection_id, season_id, item.episode, item.confidence, item.status, media['id']))
+                if not media:
+                    continue
+                db.execute('''INSERT INTO identification_results(media_file_id,title_candidate,season_number,episode_number,collection_type,matched_pattern,confidence,status,reasons)
+                    VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(media_file_id) DO UPDATE SET title_candidate=excluded.title_candidate,season_number=excluded.season_number,episode_number=excluded.episode_number,collection_type=excluded.collection_type,matched_pattern=excluded.matched_pattern,confidence=excluded.confidence,status=excluded.status,reasons=excluded.reasons,created_at=CURRENT_TIMESTAMP''',
+                    (media['id'],item.title,item.season,item.episode,item.collection_type,item.pattern,item.confidence,item.status,' | '.join(item.reasons)))
+                if item.status == 'review':
+                    reason = ' | '.join(item.reasons) or 'Identificación requiere confirmación.'
+                    exists = db.execute("SELECT 1 FROM review_items WHERE media_file_id=? AND status='pending' LIMIT 1", (media['id'],)).fetchone()
+                    if not exists:
+                        db.execute("INSERT INTO review_items(media_file_id,reason) VALUES(?,?)", (media['id'],reason))
+
+
+    def mark_media_organized(self, media_id: int) -> None:
+        """Mantiene el estado semántico al volver a comprobar un archivo canónico."""
+        with self.connect() as db:
+            db.execute("UPDATE media_files SET status='organized' WHERE id=?", (int(media_id),))
+
+    def get_organized_paths(self) -> set[str]:
+        """Rutas actuales que ya organizó MediaRename; evita procesarlas otra vez."""
+        import os
+        with self.connect() as db:
+            rows = db.execute("SELECT current_path FROM media_files WHERE status='organized'").fetchall()
+        return {os.path.normcase(os.path.abspath(row['current_path'])) for row in rows}
+
+    def get_latest_completed_scan_id(self):
+        with self.connect() as db:
+            row = db.execute("SELECT id FROM scan_jobs WHERE status='completed' ORDER BY id DESC LIMIT 1").fetchone()
+            return int(row['id']) if row else None
+
+    def get_organizer_candidates(self, job_id: int):
+        with self.connect() as db:
+            rows = db.execute("""SELECT m.id AS media_id,m.current_path,r.title_candidate,r.season_number,
+                r.episode_number,r.collection_type,r.matched_pattern,r.confidence,r.status,j.destination_path,
+                EXISTS(SELECT 1 FROM review_items v WHERE v.media_file_id=m.id AND v.status='pending') AS pending_review
+                FROM media_files m JOIN identification_results r ON r.media_file_id=m.id
+                JOIN scan_jobs j ON j.id=m.scan_job_id WHERE m.scan_job_id=?
+                ORDER BY m.current_path COLLATE NOCASE""", (job_id,)).fetchall()
+            return [dict(row) for row in rows]
+
+    def begin_file_operation(self, media_id: int, source: str, destination: str) -> int:
+        with self.connect() as db:
+            operation_id = db.execute("INSERT INTO file_operations(media_file_id,operation_type,source_path,destination_path,status) VALUES(?,?,?,?, 'running')",
+                                       (media_id,'move',source,destination)).lastrowid
+            db.execute("INSERT INTO operation_history(operation_id,event_type,details) VALUES(?,?,?)",
+                       (operation_id,'started','Movimiento iniciado tras simulación y validación.'))
+            return int(operation_id)
+
+    def complete_file_operation(self, operation_id: int, media_id: int, destination: str):
+        with self.connect() as db:
+            db.execute("UPDATE file_operations SET status='completed',completed_at=CURRENT_TIMESTAMP WHERE id=?", (operation_id,))
+            db.execute("UPDATE media_files SET current_path=?,status='organized' WHERE id=?", (destination,media_id))
+            db.execute("INSERT INTO operation_history(operation_id,event_type,details) VALUES(?,?,?)",
+                       (operation_id,'completed',f'Archivo verificado en: {destination}'))
+
+    def fail_file_operation(self, operation_id: int, error: str, status: str = 'failed'):
+        if status not in {'failed', 'needs_review', 'cancelled'}:
+            raise ValueError('Estado de operación no válido.')
+        with self.connect() as db:
+            db.execute('UPDATE file_operations SET status=?,error_message=? WHERE id=?', (status,error,operation_id))
+            db.execute("INSERT INTO operation_history(operation_id,event_type,details) VALUES(?,?,?)",
+                       (operation_id,status,error))
+
+
+    def list_file_operations(self, limit: int = 500):
+        with self.connect() as db:
+            rows = db.execute("""SELECT o.id,o.media_file_id,o.operation_type,o.source_path,o.destination_path,
+                o.status,o.error_message,o.created_at,o.completed_at,m.current_path,m.original_name,
+                (SELECT h.details FROM operation_history h WHERE h.operation_id=o.id ORDER BY h.id DESC LIMIT 1) AS latest_detail
+                FROM file_operations o LEFT JOIN media_files m ON m.id=o.media_file_id
+                ORDER BY o.id DESC LIMIT ?""", (max(1, min(int(limit), 5000)),)).fetchall()
+            return [dict(row) for row in rows]
+
+    def get_file_operation(self, operation_id: int):
+        with self.connect() as db:
+            row = db.execute("SELECT * FROM file_operations WHERE id=?", (operation_id,)).fetchone()
+            return dict(row) if row else None
+
+    def begin_reversal(self, original: dict) -> int:
+        with self.connect() as db:
+            cursor = db.execute("INSERT INTO file_operations(media_file_id,operation_type,source_path,destination_path,status) VALUES(?,?,?,?, 'running')",
+                (original['media_file_id'], 'move_back', original['destination_path'], original['source_path']))
+            operation_id = int(cursor.lastrowid)
+            db.execute("INSERT INTO operation_history(operation_id,event_type,details) VALUES(?,?,?)",
+                (operation_id, 'reversal_started', f"Reversión de operación #{original['id']}"))
+            db.execute("INSERT INTO operation_history(operation_id,event_type,details) VALUES(?,?,?)",
+                (original['id'], 'reversal_started', f"Reversión iniciada como operación #{operation_id}"))
+            return operation_id
+
+    def complete_reversal(self, operation_id: int, media_id: int, destination: str):
+        with self.connect() as db:
+            db.execute("UPDATE file_operations SET status='completed',completed_at=CURRENT_TIMESTAMP WHERE id=?", (operation_id,))
+            db.execute("UPDATE media_files SET current_path=?,status='restored' WHERE id=?", (destination, media_id))
+            db.execute("INSERT INTO operation_history(operation_id,event_type,details) VALUES(?,?,?)",
+                (operation_id, 'reversal_completed', f'Archivo restaurado en: {destination}'))
+
+    def fail_reversal(self, operation_id: int, error: str, status: str = 'failed'):
+        if status not in {'failed', 'needs_review'}:
+            raise ValueError('Estado de reversión no válido.')
+        with self.connect() as db:
+            db.execute('UPDATE file_operations SET status=?,error_message=? WHERE id=?', (status, error, operation_id))
+            db.execute("INSERT INTO operation_history(operation_id,event_type,details) VALUES(?,?,?)",
+                (operation_id, 'reversal_' + status, error))
+
+    def running_file_operations(self):
+        with self.connect() as db:
+            rows = db.execute("SELECT * FROM file_operations WHERE status='running' ORDER BY id").fetchall()
+            return [dict(row) for row in rows]
+
+    def reconcile_operation(self, operation_id: int, status: str, details: str, current_path: str | None = None):
+        if status not in {'failed', 'completed', 'needs_review'}:
+            raise ValueError('Estado de recuperación no válido.')
+        with self.connect() as db:
+            if status == 'completed':
+                db.execute("UPDATE file_operations SET status='completed',completed_at=CURRENT_TIMESTAMP,error_message=NULL WHERE id=?", (operation_id,))
+            else:
+                db.execute("UPDATE file_operations SET status=?,error_message=? WHERE id=?", (status, details, operation_id))
+            if current_path is not None:
+                media_id = db.execute('SELECT media_file_id FROM file_operations WHERE id=?', (operation_id,)).fetchone()['media_file_id']
+                db.execute("UPDATE media_files SET current_path=?,status='organized' WHERE id=?", (current_path, media_id))
+            db.execute("INSERT INTO operation_history(operation_id,event_type,details) VALUES(?,?,?)",
+                (operation_id, 'recovery_' + status, details))
+
+    def get_operation_history(self, operation_id: int):
+        with self.connect() as db:
+            return [dict(row) for row in db.execute("SELECT * FROM operation_history WHERE operation_id=? ORDER BY id", (operation_id,)).fetchall()]
