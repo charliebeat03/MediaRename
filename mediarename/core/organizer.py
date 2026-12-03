@@ -58,13 +58,30 @@ class Organizer:
         return stem + real_suffix
 
     @staticmethod
-    def _existing_directory(parent: Path, desired_name: str) -> Path:
-        """Reutiliza directorios existentes sin duplicarlos por mayúsculas/minúsculas."""
+    def _season_folder_aliases(title: str, season: int) -> set[str]:
+        """Nombres equivalentes habituales para una carpeta de temporada."""
+        number = int(season)
+        clean = title.strip()
+        return {
+            value.casefold() for value in (
+                f"{clean} T{number}", f"{clean} T{number:02d}",
+                f"{clean} Temporada {number}", f"{clean} Temporada {number:02d}",
+                f"{clean} Season {number}", f"{clean} Season {number:02d}",
+                f"Temporada {number}", f"Temporada {number:02d}",
+                f"Season {number}", f"Season {number:02d}",
+                f"T{number}", f"T{number:02d}",
+            )
+        }
+
+    @staticmethod
+    def _existing_directory(parent: Path, desired_name: str, aliases: set[str] | None = None) -> Path:
+        """Reutiliza directorios existentes por nombre exacto o alias equivalente."""
+        accepted = {desired_name.casefold()} | {value.casefold() for value in (aliases or set())}
         if not parent.is_dir():
             return parent / desired_name
         try:
             for child in parent.iterdir():
-                if child.is_dir() and not child.is_symlink() and child.name.casefold() == desired_name.casefold():
+                if child.is_dir() and not child.is_symlink() and child.name.casefold() in accepted:
                     return child
         except OSError:
             # Si no se puede enumerar, se conserva el destino determinista;
@@ -187,8 +204,10 @@ class Organizer:
                   'episode': int(row['episode_number']), 'ext': source.suffix.lower()}
         root_name = self._safe_component(self._template('root_folder_template').format_map(values))
         if collection_type == 'series':
-            if season is None or source.parent.name.casefold() != self._safe_component(
-                    self._template('season_folder_template').format_map(values)).casefold():
+            if season is None:
+                return False
+            season_name = self._safe_component(self._template('season_folder_template').format_map(values))
+            if source.parent.name.casefold() not in self._season_folder_aliases(title, int(season)) | {season_name.casefold()}:
                 return False
             if source.parent.parent.name.casefold() != root_name.casefold():
                 return False
@@ -237,7 +256,9 @@ class Organizer:
                 root = self._existing_directory(Path(row['destination_path']), root_name)
                 if collection_type == 'series':
                     season_name = self._safe_component(self._template('season_folder_template').format_map(values))
-                    folder = self._existing_directory(root, season_name)
+                    folder = self._existing_directory(
+                        root, season_name, self._season_folder_aliases(clean_title, int(season))
+                    )
                     new_name = self._template('series_filename_template').format_map(values)
                 else:
                     folder = root
