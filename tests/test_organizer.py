@@ -574,3 +574,25 @@ def test_previously_organized_misnamed_file_is_rescanned_and_replanned(tmp_path)
     assert len(plan) == 1
     assert plan[0].source == str(source)
     assert Path(plan[0].destination).name == '03-Show T1.mkv'
+
+
+def test_destination_collisions_are_detected_case_insensitively_for_windows(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    source = tmp_path / 'input'
+    source.mkdir()
+    destination = tmp_path / 'library'
+    destination.mkdir()
+    paths = [source / 'Show S01E03.mkv', source / 'show S01E04.mkv']
+    for path in paths:
+        path.write_bytes(b'episode')
+    job = db.start_scan(str(source), str(destination))
+    videos = [VideoFile(str(path), path.name, path.suffix, path.stat().st_size, '2026-01-01T00:00:00+00:00') for path in paths]
+    db.store_scan(job, videos, [])
+    db.save_identifications(job, [
+        Identification(str(paths[0]), 'Show', 1, 3, 'series', 'SxxExx', 98, 'auto_candidate'),
+        Identification(str(paths[1]), 'show', 1, 4, 'series', 'SxxExx', 98, 'auto_candidate'),
+    ])
+    db.finish_scan(job, 2, 'completed')
+    plan = Organizer(db).build_plan(job)
+    assert len(plan) == 2
+    assert all(item.category == 'conflicto' for item in plan)
