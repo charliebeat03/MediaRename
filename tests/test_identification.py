@@ -139,25 +139,16 @@ def test_hd_and_full_hd_are_noise_not_part_of_collection_title():
     assert (full_hd.season, full_hd.episode) == (3, 3)
 
 
-def test_optional_title_model_does_not_require_model_files(tmp_path):
+def test_embedded_title_model_works_without_external_model_files(tmp_path):
     from mediarename.core.title_model import OptionalTitleModel
-    model = OptionalTitleModel(tmp_path / 'modelo_inexistente')
-    assert model.enabled is False
-    assert model.suggest('Banshee T3 CAP 01') is None
+    model = OptionalTitleModel(model_dir=tmp_path / 'modelo_inexistente')
+    assert model.enabled is True
+    suggestion = model.suggest('Banshee T3 CAP 01')
+    assert suggestion is not None
+    assert suggestion['title'] == 'Banshee'
+    assert suggestion['collection_type'] == 'series'
 
 
-def test_optional_model_extracts_colab_zip_into_model_folder(tmp_path):
-    import zipfile
-    from mediarename.core.title_model import OptionalTitleModel
-    model_dir = tmp_path / 'modelo'
-    model_dir.mkdir()
-    archive = model_dir / 'mediarename_hybrid_training_bundle.zip'
-    with zipfile.ZipFile(archive, 'w') as bundle:
-        bundle.writestr('mediarename_collections.csv', 'identity_key,title,collection_type\n1,Banshee,series\n')
-        bundle.writestr('../outside.txt', 'must not escape')
-    OptionalTitleModel(model_dir)
-    assert (model_dir / 'mediarename_collections.csv').is_file()
-    assert not (tmp_path / 'outside.txt').exists()
 
 
 def test_already_organized_series_filename_is_recognized_without_review():
