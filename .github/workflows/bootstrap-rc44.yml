@@ -1,5 +1,6 @@
 name: Bootstrap RC4.4 project
 on:
+  workflow_dispatch:
   push:
     branches:
       - work/rc44-bootstrap
@@ -16,7 +17,7 @@ jobs:
         with:
           ref: work/rc44-bootstrap
           persist-credentials: true
-      - name: Extract RC4.4 ZIP and remove archive
+      - name: Validate and extract RC4.4 ZIP, then remove it
         shell: bash
         run: |
           python - <<'PY'
@@ -24,7 +25,6 @@ jobs:
           from zipfile import ZipFile
           from tempfile import TemporaryDirectory
           from shutil import copytree
-          import os
 
           archive = Path("MediaRename_RC4_4_bibliotecas_organizadas.zip")
           if not archive.is_file():
@@ -44,14 +44,26 @@ jobs:
                       raise SystemExit("El ZIP no contiene la carpeta raíz esperada MediaRename/.")
                   copytree(extracted, Path("."), dirs_exist_ok=True)
           archive.unlink()
-          print("Proyecto RC4.4 extraído; ZIP original eliminado tras validar integridad.")
+          print("RC4.4 extraído correctamente; ZIP eliminado.")
           PY
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          if git diff --cached --quiet; then
-            echo "No hay cambios para confirmar."
-          else
+          if ! git diff --cached --quiet; then
             git commit -m "Bootstrap RC4.4 source from uploaded archive"
             git push origin HEAD:work/rc44-bootstrap
           fi
+      - name: Install project and test dependencies
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements-dev.txt ]; then
+            python -m pip install -r requirements-dev.txt
+          elif [ -f requirements.txt ]; then
+            python -m pip install -r requirements.txt
+          fi
+          python -m pip install pytest
+      - name: Compile Python sources
+        run: python -m compileall -q .
+      - name: Run automated tests
+        run: python -m pytest -q
