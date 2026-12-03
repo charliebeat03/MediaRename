@@ -93,3 +93,6 @@ Validación en entorno Linux: 54 pruebas aprobadas y `compileall` correcto. La i
 - La cancelación en movimiento por hard-link se vuelve a comprobar después de crear el enlace y antes de eliminar el origen; si se cancela, se retira solo el enlace nuevo y se conserva el original.
 - Se añadieron pruebas de regresión para `banshee 3x09`, `009 banshee 3x09`, título numérico `1899`, carpetas existentes, nombres no canónicos y cancelación tras hard-link.
 - GitHub Actions pasa a ejecutar compilación y pruebas en Ubuntu y Windows con Python 3.12.
+
+- Se eliminó la exclusión ciega de rutas recordadas como organizadas: ahora se vuelven a escanear para reparar nombres modificados o no canónicos.
+- Se añadieron colisiones de destino case-insensitive para reproducir correctamente el comportamiento de Windows incluso en CI Linux.
