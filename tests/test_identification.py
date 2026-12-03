@@ -231,3 +231,11 @@ def test_canonical_series_rejects_alias_confirmed_as_novel():
     item = identify('/tmp/03-LCP T1.mkv', aliases={'lcp': ('Love Crime Passion', 'novel')})
     assert item.status == 'review'
     assert item.collection_type == 'unknown'
+
+
+def test_explicit_series_marker_rejects_alias_confirmed_as_novel():
+    item = identify('/tmp/LCP S01E03.mkv', aliases={'lcp': ('Love Crime Passion', 'novel')})
+    assert item.status == 'review'
+    assert item.collection_type == 'unknown'
+    assert item.confidence < 90
+    assert any('contradice el patrón' in reason for reason in item.reasons)
