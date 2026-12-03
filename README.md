@@ -90,7 +90,7 @@ Este RC2 incorpora mejoras y pruebas del motor, no un rediseño visual. La inter
 
 ## RC3: uso simplificado
 
-La interfaz principal ahora trabaja en un solo paso: selecciona la carpeta de vídeos, elige un destino opcional y pulsa **Organizar mi biblioteca**. El programa analiza, identifica, crea carpetas y mueve los archivos reconocidos. Al finalizar muestra automáticamente los capítulos faltantes. Los archivos dudosos se conservan con su nombre original en `_PENDIENTE_REVISION` y se ofrece abrir su revisión.
+La interfaz principal ahora trabaja en un solo paso: selecciona la carpeta de vídeos, elige un destino opcional y pulsa **Organizar mi biblioteca**. El programa analiza, identifica, crea carpetas y mueve los archivos reconocidos. Al finalizar muestra automáticamente los capítulos faltantes. Los vídeos dudosos o no identificados como serie/novela se dejan intactos en su ubicación original; el usuario puede confirmar su identificación desde la revisión antes de organizarlos.
 
 Las preferencias permiten cambiar el nombre de la carpeta principal, el formato de las carpetas de temporada y los nombres de episodios/capítulos. La guía rápida está integrada en la ventana.
 
