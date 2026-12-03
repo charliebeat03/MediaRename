@@ -257,11 +257,11 @@ class Organizer:
         # Colisiones internas: no se resuelve eligiendo un archivo.
         counts: dict[str, int] = {}
         for item in plan:
-            key = os.path.normcase(os.path.abspath(item.destination))
+            key = os.path.normcase(os.path.abspath(item.destination)).casefold()
             counts[key] = counts.get(key, 0) + 1
         return [MovePlanItem(x.media_id, x.source, x.destination, 'conflicto',
                              'Varios archivos producirían la misma ruta de destino.')
-                if counts[os.path.normcase(os.path.abspath(x.destination))] > 1 else x for x in plan]
+                if counts[os.path.normcase(os.path.abspath(x.destination)).casefold()] > 1 else x for x in plan]
 
     def validate_plan(self, plan: list[MovePlanItem], cancel_event=None) -> list[str]:
         errors = []
