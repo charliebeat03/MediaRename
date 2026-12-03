@@ -12,6 +12,9 @@
 ## Organización
 - [x] Renombrar formato explícito a plantilla canónica.
 - [x] Reutilizar carpeta existente por comparación case-insensitive.
+- [x] Reutilizar variantes `Temporada 3`, `Season 3`, `T3` y `Título T03`.
+- [x] Reparar archivo mal nombrado aunque SQLite lo recuerde como organizado.
+- [x] Detectar colisiones de destino solo por diferencias de mayúsculas/minúsculas.
 - [x] Detectar archivo dentro de biblioteca correcta pero con nombre incorrecto.
 - [x] Omitir vídeos desconocidos sin moverlos.
 - [x] No sobrescribir destinos existentes.
@@ -30,6 +33,7 @@
 
 ## Datos y persistencia
 - [x] El BAT ya no borra SQLite al iniciar.
+- [x] Prueba estática que impide reintroducir comandos de borrado de la base en el launcher.
 - [ ] Migración desde una base de datos real de versiones anteriores.
 - [ ] Copia de seguridad y restauración de la base con WAL activo.
 - [ ] Comprobar alias, historial, preferencias y totales esperados tras actualizar.
