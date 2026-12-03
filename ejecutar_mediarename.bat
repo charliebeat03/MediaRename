@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
-title MediaRename - Inicio y limpieza de base de datos
+title MediaRename - Inicio seguro
 
 echo ======================================================
 echo MediaRename - Preparando inicio
@@ -29,39 +29,16 @@ if errorlevel 1 (
   if errorlevel 1 goto :error
 )
 
-REM La base se respalda antes de reiniciarse. Esto borra configuracion,
-REM historial, alias y correcciones locales; NO toca los videos ni el modelo.
+REM La base de datos es persistente: nunca se borra ni reinicia al iniciar.
+REM Las migraciones de Database actualizan el esquema conservando historial,
+REM alias, correcciones manuales y preferencias existentes.
 if defined LOCALAPPDATA (
   set "DBDIR=%LOCALAPPDATA%\MediaRename"
 ) else (
   set "DBDIR=%APPDATA%\MediaRename"
 )
 if not exist "%DBDIR%" mkdir "%DBDIR%"
-if not exist "%DBDIR%\rc3_first_clean_done.flag" (
-if exist "%DBDIR%\mediarename.db" (
-  for /f %%i in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd_HHmmss"') do set "STAMP=%%i"
-  if not defined STAMP set "STAMP=backup"
-  if not exist "%DBDIR%\backups" mkdir "%DBDIR%\backups"
-  echo Respaldando base anterior...
-  copy /y "%DBDIR%\mediarename.db" "%DBDIR%\backups\mediarename_pre_reset_!STAMP!.db" >nul
-  if exist "%DBDIR%\mediarename.db-wal" copy /y "%DBDIR%\mediarename.db-wal" "%DBDIR%\backups\mediarename_pre_reset_!STAMP!.db-wal" >nul
-  if exist "%DBDIR%\mediarename.db-shm" copy /y "%DBDIR%\mediarename.db-shm" "%DBDIR%\backups\mediarename_pre_reset_!STAMP!.db-shm" >nul
-  if errorlevel 1 (
-    echo ERROR: No se pudo respaldar la base. Se cancela el reinicio.
-    pause
-    exit /b 1
-  )
-  del /q "%DBDIR%\mediarename.db" 2>nul
-  del /q "%DBDIR%\mediarename.db-wal" 2>nul
-  del /q "%DBDIR%\mediarename.db-shm" 2>nul
-  echo Base de datos reiniciada. Respaldo guardado en: "%DBDIR%\backups"
-) else (
-  echo No habia una base anterior; se creara una nueva.
-)
-echo limpieza_inicial_completada>"%DBDIR%\rc3_first_clean_done.flag"
-) else (
-  echo La limpieza inicial ya se realizo; se conserva tu base de datos actual.
-)
+echo Se conservaran la base de datos, las preferencias y el historial existentes.
 
 REM Si se copio el ZIP de Colab o ya se extrajo el modelo, instala dependencias opcionales.
 if exist "modelo\mediarename_vectorizer.joblib" goto :model_deps
