@@ -34,7 +34,7 @@ def _clean_title(raw: str) -> str:
     # Algunos proveedores anteponen el número del episodio duplicado:
     # "009 Banshee 3x09". Solo se elimina un prefijo con cero inicial,
     # nunca números que formen parte del título (por ejemplo, "1899").
-    text = re.sub(r'(?i)^\\s*0\\d{1,3}\\s*[-_. ]+\\s*(?=[A-ZÁÉÍÓÚÜÑ])', '', raw)
+    text = re.sub(r'(?i)^\s*0\d{1,3}\s*[-_. ]+\s*(?=[A-ZÁÉÍÓÚÜÑ])', '', raw)
     text = NOISE.sub(' ', text)
     text = re.sub(r'\[(?:\s*(?:1080p|720p|480p|x264|x265|hevc|web[- .]?dl)\s*)\]', ' ', text, flags=re.I)
     text = SEPARATORS.sub(' ', text)
