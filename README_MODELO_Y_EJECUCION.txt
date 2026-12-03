@@ -1,4 +1,4 @@
-MEDIARENAME RC3 - INSTRUCCIONES DE ESTA ENTREGA
+MEDIARENAME RC4.4.1 - INSTRUCCIONES DE ESTA ENTREGA
 
 1) INICIAR EL PROGRAMA
    Ejecuta ejecutar_mediarename.bat.
@@ -47,3 +47,9 @@ MEDIARENAME RC3 - INSTRUCCIONES DE ESTA ENTREGA
 5) PRUEBAS
    Ejecuta verificar_pruebas_pre_ui.bat o:
      py -3.12 -m pytest -q
+
+6) SEGURIDAD DE ARCHIVOS
+   Solo se mueven vídeos identificados con seguridad como series o novelas, o
+   cuya identificación haya sido confirmada manualmente. Los vídeos desconocidos
+   o ambiguos permanecen en su ubicación original, sin renombrarse ni moverse.
+   Los archivos que sí se identifican se renombran según la plantilla configurada.
