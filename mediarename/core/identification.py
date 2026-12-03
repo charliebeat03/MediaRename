@@ -115,6 +115,9 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
         reasons.append('El marcador E## puede ser ambiguo según el proveedor.')
 
     confidence = primary['score']
+    if primary['episode'] <= 0:
+        reasons.append('El número de episodio/capítulo debe ser mayor que cero.')
+        confidence = min(confidence, 69)
     if conflicting or not title:
         confidence = min(confidence, 69)
     collection_type = primary['kind']
