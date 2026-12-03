@@ -582,14 +582,16 @@ def test_previously_organized_misnamed_file_is_rescanned_and_replanned(tmp_path)
 
 def test_destination_collisions_are_detected_case_insensitively_for_windows(tmp_path):
     db = Database(tmp_path / 'db.sqlite')
-    source = tmp_path / 'input'
-    source.mkdir()
+    source_a = tmp_path / 'input_a'
+    source_b = tmp_path / 'input_b'
+    source_a.mkdir()
+    source_b.mkdir()
     destination = tmp_path / 'library'
     destination.mkdir()
-    paths = [source / 'Show S01E03.mkv', source / 'show S01E04.mkv']
+    paths = [source_a / 'Show S01E03.mkv', source_b / 'show S01E03.mkv']
     for path in paths:
         path.write_bytes(b'episode')
-    job = db.start_scan(str(source), str(destination))
+    job = db.start_scan(str(tmp_path), str(destination))
     videos = [VideoFile(str(path), path.name, path.suffix, path.stat().st_size, '2026-01-01T00:00:00+00:00') for path in paths]
     db.store_scan(job, videos, [])
     db.save_identifications(job, [
