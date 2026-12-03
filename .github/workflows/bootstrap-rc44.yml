@@ -1,69 +1,39 @@
-name: Bootstrap RC4.4 project
+name: MediaRename CI
 on:
   workflow_dispatch:
   push:
     branches:
-      - work/rc44-bootstrap
-    paths:
-      - ".github/workflows/bootstrap-rc44.yml"
+      - main
+      - "work/**"
+    paths-ignore:
+      - "*.md"
+      - "docs/**"
+  pull_request:
+    branches:
+      - main
 permissions:
-  contents: write
+  contents: read
 jobs:
-  extract-project:
-    runs-on: ubuntu-latest
+  tests:
+    name: "Tests (${{ matrix.os }})"
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
         with:
-          ref: work/rc44-bootstrap
-          persist-credentials: true
-      - name: Validate and extract RC4.4 ZIP, then remove it
-        shell: bash
-        run: |
-          python - <<'PY'
-          from pathlib import Path, PurePosixPath
-          from zipfile import ZipFile
-          from tempfile import TemporaryDirectory
-          from shutil import copytree
-
-          archive = Path("MediaRename_RC4_4_bibliotecas_organizadas.zip")
-          if not archive.is_file():
-              raise SystemExit("No se encontró el ZIP RC4.4 en la raíz.")
-          with ZipFile(archive) as zf:
-              bad = zf.testzip()
-              if bad:
-                  raise SystemExit(f"ZIP dañado: {bad}")
-              for name in zf.namelist():
-                  p = PurePosixPath(name)
-                  if p.is_absolute() or ".." in p.parts:
-                      raise SystemExit(f"Ruta insegura dentro del ZIP: {name}")
-              with TemporaryDirectory() as tmp:
-                  zf.extractall(tmp)
-                  extracted = Path(tmp) / "MediaRename"
-                  if not extracted.is_dir():
-                      raise SystemExit("El ZIP no contiene la carpeta raíz esperada MediaRename/.")
-                  copytree(extracted, Path("."), dirs_exist_ok=True)
-          archive.unlink()
-          print("RC4.4 extraído correctamente; ZIP eliminado.")
-          PY
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          if ! git diff --cached --quiet; then
-            git commit -m "Bootstrap RC4.4 source from uploaded archive"
-            git push origin HEAD:work/rc44-bootstrap
-          fi
-      - name: Install project and test dependencies
-        shell: bash
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          if [ -f requirements-dev.txt ]; then
-            python -m pip install -r requirements-dev.txt
-          elif [ -f requirements.txt ]; then
-            python -m pip install -r requirements.txt
-          fi
-          python -m pip install pytest
-      - name: Compile Python sources
-        run: python -m compileall -q .
-      - name: Run automated tests
+          python -m pip install -r requirements-dev.txt
+      - name: Compile all Python modules
+        run: python -m compileall -q mediarename main.py
+      - name: Run automated regression suite
         run: python -m pytest -q
