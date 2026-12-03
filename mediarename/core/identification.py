@@ -83,7 +83,33 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
 
     # Formato canónico de novela: 003-Título, validado contra la carpeta padre.
     # Sin esa coincidencia no se interpreta un número inicial como capítulo.
-    novel_canonical = re.match(r'(?i)^(?P<episode>\d{1,4})\s*[-_.]\s*(?P<title>.+)    matches = []
+    novel_canonical = re.match(r'(?i)^(?P<episode>\d{1,4})\s*[-_.]\s*(?P<title>.+)$', name.strip())
+    if novel_canonical and parent_name:
+        novel_title = _clean_title(novel_canonical.group('title'))
+        episode_number = int(novel_canonical.group('episode'))
+        if novel_title and normalize_collection_name(novel_title) == normalize_collection_name(parent_name):
+            if episode_number <= 0:
+                return Identification(path, parent_name, None, episode_number, 'novel',
+                    'canonical_novel', 60, 'review',
+                    ('El número de capítulo debe ser mayor que cero.',))
+            canonical_novel_title = parent_name
+            if aliases:
+                alias_value = aliases.get(normalize_collection_name(parent_name))
+                if alias_value:
+                    if isinstance(alias_value, tuple):
+                        alias_title, alias_type = alias_value
+                        if alias_type not in {None, 'novel'}:
+                            return Identification(path, parent_name, None, episode_number,
+                                'unknown', 'canonical_novel', 69, 'review',
+                                ('El alias confirmado pertenece a un tipo distinto de colección.',))
+                        canonical_novel_title = alias_title
+                    else:
+                        canonical_novel_title = alias_value
+            return Identification(path, canonical_novel_title, None, episode_number, 'novel',
+                'canonical_novel', 99, 'auto_candidate',
+                ('Nombre canónico de novela validado con su carpeta.',))
+
+    matches = []
     for pattern_name, regex, score, kind in PATTERNS:
         for match in regex.finditer(name):
             season = int(match.group('season')) if 'season' in match.groupdict() and match.group('season') else None
