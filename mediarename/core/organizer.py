@@ -222,7 +222,7 @@ class Organizer:
             is_confirmed = row['status'] == 'confirmed'
             is_safe_candidate = row['status'] == 'auto_candidate' and int(row['confidence'] or 0) >= 90
             pending_review = bool(row['pending_review'])
-            safe = (bool(title) and collection_type in {'series', 'novel'} and episode is not None
+            safe = (bool(title) and collection_type in {'series', 'novel'} and episode is not None and int(episode) > 0
                     and (collection_type != 'series' or season is not None)
                     and (is_confirmed or is_safe_candidate) and not pending_review)
             if safe:
