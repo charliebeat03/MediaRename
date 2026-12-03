@@ -182,9 +182,6 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
                     collection_type = 'unknown'
                     confidence = min(confidence, 69)
                     reasons.append('El tipo del alias confirmado contradice el patrón del archivo; requiere revisión.')
-                collection_type = alias_type
-                reasons = [reason for reason in reasons if reason != 'El patrón no permite determinar si es serie o novela.']
-                reasons.append(f'Tipo {alias_type} confirmado mediante alias de colección.')
             reasons.append('Título reconocido mediante alias confirmado.')
 
     # Contexto de carpeta: se usa como evidencia, nunca para contradecir en
