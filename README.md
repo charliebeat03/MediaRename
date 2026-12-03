@@ -55,7 +55,7 @@ Destino/
 
 Los formatos de salida se pueden configurar mediante los ajustes persistidos del motor; los valores predeterminados son `{title}`, `{title} T{season}`, `{episode:02d}-{title} T{season}{ext}` y `{episode:03d}-{title}{ext}`.
 
-Los archivos dudosos se envían a `_PENDIENTE_REVISION` con el nombre original. Los calificadores como `(Corea)`, `(turca)` y `(Brasil)` se conservan. Los nombres ambiguos no se fuerzan a serie o novela sin evidencia o confirmación.
+Los vídeos no identificados con seguridad como serie o novela permanecen intactos en su ubicación original: no se renombran ni se trasladan a una carpeta de pendientes. Tras confirmar manualmente una identificación, pueden organizarse en una ejecución posterior. Los calificadores como `(Corea)`, `(turca)` y `(Brasil)` se conservan.
 
 ## Seguridad de movimientos
 
@@ -65,7 +65,7 @@ Los archivos dudosos se envían a `_PENDIENTE_REVISION` con el nombre original. 
 - El motor intenta un enlace duro para el movimiento rápido. Si el sistema de archivos no lo permite o las unidades son distintas, utiliza copia exclusiva, verifica el tamaño y solo después retira el nombre original.
 - Si la copia o retirada falla y ambas rutas existen, la operación queda marcada `needs_review`; no se oculta la incidencia ni se borra automáticamente ninguno de los dos archivos.
 - La recuperación y reversión quedan registradas en SQLite.
-- Las rutas ya organizadas por la aplicación se excluyen de análisis posteriores para evitar reprocesarlas.
+- Las rutas ya organizadas por la aplicación se excluyen de análisis posteriores para evitar reprocesarlas; si se detecta un archivo dentro de una biblioteca con un nombre que no cumple la plantilla canónica, se vuelve a planificar para corregirlo.
 
 ## Pruebas
 
@@ -131,3 +131,12 @@ selección, aunque existan registros históricos o totales esperados en SQLite.
 Para cada temporada o novela presente detecta huecos desde el capítulo 1 hasta
 el mayor capítulo identificado. Los finales solo se calculan con total esperado
 fiable. El diálogo del flujo principal permite exportar el resultado a TXT.
+
+
+## Política de seguridad de clasificación (actualizada)
+- Solo se mueven archivos identificados como serie o novela con confianza suficiente o confirmación explícita.
+- Los vídeos desconocidos, ambiguos o clasificados como otro tipo de contenido se omiten: no se renombran, no se mueven y no se copian a `_PENDIENTE_REVISION`.
+- Los archivos reconocidos se renombran usando la plantilla configurada incluso si el nombre de entrada ya contiene `SxxExx`, `TxxEyy` o `3x09`.
+- Los directorios de biblioteca y temporada existentes se reutilizan sin duplicarlos por diferencias de mayúsculas/minúsculas.
+- La cancelación se comprueba antes y después de crear un hard-link, antes de retirar el origen y en cada bloque de copia entre volúmenes.
+
