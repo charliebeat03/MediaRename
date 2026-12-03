@@ -380,6 +380,8 @@ def test_already_organized_series_is_skipped_without_moving_or_review(tmp_path):
     assert plan == []
     assert organizer.skipped_already_organized == 1
     assert source.is_file() and source.read_bytes() == b'video'
+    with db.connect() as conn:
+        assert conn.execute('SELECT status FROM media_files').fetchone()['status'] == 'organized'
     assert not (dest / 'Show').exists()
 
 
