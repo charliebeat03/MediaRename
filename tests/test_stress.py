@@ -41,7 +41,7 @@ def test_stress_1200_files_scan_database_plan_and_move(tmp_path):
                for episode in range(count + 1, count + 10))
     with db.connect() as conn:
         assert conn.execute("SELECT COUNT(*) FROM file_operations WHERE status='completed'").fetchone()[0] == count
-        assert conn.execute("SELECT COUNT(*) FROM media_files WHERE status='organized'").fetchone()[0] == 1200
+        assert conn.execute("SELECT COUNT(*) FROM media_files WHERE status='organized'").fetchone()[0] == count
 
 
 def test_stress_scan_50000_video_metadata_files(tmp_path):
