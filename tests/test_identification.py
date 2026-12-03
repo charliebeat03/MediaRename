@@ -204,3 +204,30 @@ def test_zero_episode_number_requires_manual_review():
     assert item.status == 'review'
     assert item.confidence < 90
     assert any('mayor que cero' in reason for reason in item.reasons)
+
+
+def test_canonical_series_zero_episode_requires_review():
+    item = identify('/tmp/00-Show T1.mkv')
+    assert item.pattern == 'canonical_series'
+    assert item.episode == 0
+    assert item.status == 'review'
+
+
+def test_canonical_novel_zero_chapter_requires_review(tmp_path):
+    item = identify(str(tmp_path / '000-Amor Negro.mp4'), parent_name='Amor Negro')
+    assert item.pattern == 'canonical_novel'
+    assert item.episode == 0
+    assert item.status == 'review'
+
+
+def test_canonical_series_applies_confirmed_alias():
+    item = identify('/tmp/03-LCP T1.mkv', aliases={'lcp': ('La Casa de Papel', 'series')})
+    assert item.title == 'La Casa de Papel'
+    assert item.collection_type == 'series'
+    assert item.status == 'auto_candidate'
+
+
+def test_canonical_series_rejects_alias_confirmed_as_novel():
+    item = identify('/tmp/03-LCP T1.mkv', aliases={'lcp': ('Love Crime Passion', 'novel')})
+    assert item.status == 'review'
+    assert item.collection_type == 'unknown'
