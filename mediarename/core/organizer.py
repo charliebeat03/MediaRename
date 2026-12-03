@@ -32,7 +32,7 @@ class Organizer:
         'season_folder_template': '{title} T{season}',
         'series_filename_template': '{episode:02d}-{title} T{season}{ext}',
         'novel_filename_template': '{episode:03d}-{title}{ext}',
-        'pending_folder_name': '_PENDIENTE_REVISION',
+        'pending_folder_name': 'MediaRename Revisar',
     }
 
     def _template(self, key: str) -> str:
