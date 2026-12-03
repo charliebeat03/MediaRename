@@ -13,6 +13,7 @@ from mediarename.core.organizer import Organizer, MoveCancelled
 from mediarename.data.database import Database, DatabaseCancelled
 from mediarename.ui.review_dialog import ReviewDialog
 from mediarename.core.title_model import OptionalTitleModel
+from mediarename import __version__
 
 
 class ShimmerLabel(QLabel):
@@ -170,7 +171,7 @@ class OrganizeWorker(QThread):
                 if index % 1000 == 0:
                     self.progress.emit(30, f'Preparando contexto… {index:,}/{len(result.videos):,}')
             pending=self.db.store_scan(job,result.videos,result.warnings,signatures,self.cancel_event); identified=[]; total=max(1,len(pending))
-            title_model = OptionalTitleModel()
+            title_model = OptionalTitleModel(self.db)
             for i,v in enumerate(pending,1):
                 if self.cancel_event.is_set(): raise ScanCancelled()
                 parent_name,siblings=contexts[v.full_path]
@@ -240,28 +241,118 @@ class OrganizeWorker(QThread):
 
 
 class PreferencesDialog(QDialog):
-    def __init__(self,db,parent=None):
-        super().__init__(parent); self.db=db; self.setWindowTitle('Preferencias'); self.setMinimumWidth(520)
-        layout=QVBoxLayout(self); intro=QLabel('Los formatos predeterminados ya están preparados. Solo cambia estos campos si quieres otra estructura.'); intro.setWordWrap(True); layout.addWidget(intro)
-        form=QFormLayout(); self.fields={}
-        defaults={'root_folder_template':'{title}','season_folder_template':'{title} T{season}',
-          'series_filename_template':'{episode:02d}-{title} T{season}{ext}',
-          'novel_filename_template':'{episode:03d}-{title}{ext}','pending_folder_name':'_PENDIENTE_REVISION'}
-        labels={'root_folder_template':'Nombre de carpeta principal','season_folder_template':'Nombre de carpeta de temporada',
-          'series_filename_template':'Nombre de archivo de serie','novel_filename_template':'Nombre de archivo de novela','pending_folder_name':'Carpeta de elementos dudosos'}
-        for key,default in defaults.items():
-            edit=QLineEdit(db.get_setting(key,default)); self.fields[key]=edit; form.addRow(labels[key]+':',edit)
-        layout.addLayout(form); layout.addWidget(QLabel('Variables: {title} = colección, {season} = temporada, {episode} = capítulo, {ext} = extensión.'))
-        buttons=QDialogButtonBox(QDialogButtonBox.Save|QDialogButtonBox.Cancel); buttons.accepted.connect(self.save); buttons.rejected.connect(self.reject); layout.addWidget(buttons)
+    def __init__(self, db, parent=None):
+        super().__init__(parent)
+        self.db = db
+        self.setWindowTitle("Configuración de MediaRename")
+        self.setMinimumWidth(650)
+        self.setMinimumHeight(540)
+        layout = QVBoxLayout(self)
+
+        title = QLabel("Configura cómo quieres ordenar tus vídeos")
+        title.setObjectName("sectionTitle")
+        layout.addWidget(title)
+        intro = QLabel(
+            "La configuración inicial ya está preparada. Normalmente solo tienes que "
+            "elegir las carpetas en la pantalla principal. Cambia estas opciones si "
+            "quieres personalizar los nombres que tendrán tus carpetas y archivos."
+        )
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+
+        form = QFormLayout()
+        self.fields = {}
+        defaults = {
+            "root_folder_template": "{title}",
+            "season_folder_template": "{title} T{season}",
+            "series_filename_template": "{episode:02d}-{title} T{season}{ext}",
+            "novel_filename_template": "{episode:03d}-{title}{ext}",
+            "pending_folder_name": "MediaRename Revisar",
+        }
+        saved_pending = db.get_setting("pending_folder_name", "MediaRename Revisar")
+        if saved_pending == "_PENDIENTE_REVISION":
+            saved_pending = "MediaRename Revisar"
+        descriptions = {
+            "root_folder_template": "Carpeta que agrupa todos los episodios de una producción. Ejemplo: Banshee",
+            "season_folder_template": "Subcarpeta de cada temporada. Ejemplo: Banshee T2",
+            "series_filename_template": "Nombre final de cada episodio. Ejemplo: 03-Banshee T2.mkv",
+            "novel_filename_template": "Nombre final de cada capítulo. Ejemplo: 023-Mi novela.mp4",
+            "pending_folder_name": "Nombre visible de la bandeja de revisión. Los vídeos dudosos permanecen en su ubicación original por seguridad.",
+        }
+        labels = {
+            "root_folder_template": "Carpeta de producción",
+            "season_folder_template": "Carpeta de temporada",
+            "series_filename_template": "Archivo de serie",
+            "novel_filename_template": "Archivo de novela",
+            "pending_folder_name": "Bandeja de revisión",
+        }
+        for key, default in defaults.items():
+            value = saved_pending if key == "pending_folder_name" else db.get_setting(key, default)
+            edit = QLineEdit(value)
+            edit.setPlaceholderText(default)
+            edit.setToolTip(descriptions[key])
+            self.fields[key] = edit
+            field_box = QVBoxLayout()
+            field_box.addWidget(edit)
+            description = QLabel(descriptions[key])
+            description.setWordWrap(True)
+            description.setObjectName("hint")
+            field_box.addWidget(description)
+            form.addRow(labels[key] + ":", field_box)
+        layout.addLayout(form)
+
+        variables = QLabel(
+            "Variables disponibles: {title} = nombre de la producción · "
+            "{season} = temporada · {episode} = número de episodio/capítulo · "
+            "{ext} = extensión original del archivo."
+        )
+        variables.setWordWrap(True)
+        layout.addWidget(variables)
+
+        self.preview = QLabel()
+        self.preview.setWordWrap(True)
+        self.preview.setObjectName("status")
+        layout.addWidget(self.preview)
+        for edit in self.fields.values():
+            edit.textChanged.connect(self._update_preview)
+        self._update_preview()
+
+        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.save)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def _update_preview(self):
+        sample = {"title": "Banshee", "season": 2, "episode": 3, "ext": ".mkv"}
+        try:
+            root = self.fields["root_folder_template"].text().format_map(sample)
+            season = self.fields["season_folder_template"].text().format_map(sample)
+            series = self.fields["series_filename_template"].text().format_map(sample)
+            novel_sample = dict(sample, title="Mi novela", season="")
+            novel = self.fields["novel_filename_template"].text().format_map(novel_sample)
+            self.preview.setText(
+                "VISTA PREVIA\n"
+                f"Serie: {root}/{season}/{series}\n"
+                f"Novela: Mi novela/{novel}\n"
+                f"Revisión: {self.fields['pending_folder_name'].text() or 'MediaRename Revisar'}"
+            )
+        except Exception as exc:
+            self.preview.setText(f"Revisa las variables del formato: {exc}")
+
     def save(self):
         try:
-            values={k:w.text().strip() for k,w in self.fields.items()}
-            if any(not v for v in values.values()): raise ValueError('No dejes campos vacíos.')
-            sample={'title':'Banshee','season':2,'episode':3,'ext':'.mkv'}
-            for k in ('root_folder_template','season_folder_template','series_filename_template','novel_filename_template'): values[k].format_map(sample)
-            for k,v in values.items(): self.db.save_setting(k,v)
+            values = {key: widget.text().strip() for key, widget in self.fields.items()}
+            if any(not value for value in values.values()):
+                raise ValueError("No dejes campos vacíos.")
+            sample = {"title": "Banshee", "season": 2, "episode": 3, "ext": ".mkv"}
+            for key in ("root_folder_template", "season_folder_template",
+                        "series_filename_template", "novel_filename_template"):
+                values[key].format_map(sample)
+            for key, value in values.items():
+                self.db.save_setting(key, value)
             self.accept()
-        except Exception as exc: QMessageBox.warning(self,'No se guardaron los cambios',str(exc))
+        except Exception as exc:
+            QMessageBox.warning(self, "No se guardaron los cambios", str(exc))
 
 
 class MissingDialog(QDialog):
@@ -312,7 +403,7 @@ class MainWindow(QMainWindow):
         for col in (0,1): self.table.horizontalHeader().setSectionResizeMode(col,QHeaderView.Stretch)
         for col in (2,3): self.table.horizontalHeader().setSectionResizeMode(col,QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setMinimumSectionSize(115); self.table.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel); self.table.setSelectionBehavior(QAbstractItemView.SelectRows); self.table.setEditTriggers(QAbstractItemView.NoEditTriggers); self.table.setAlternatingRowColors(True); self.table.verticalHeader().setVisible(False); self.table.setMinimumHeight(135); gl.addWidget(self.table); root.addWidget(group,1)
-        foot=QLabel('Protección activa: no sobrescribe archivos. Los vídeos no identificados como serie o novela permanecen intactos.'); foot.setObjectName('footer'); root.addWidget(foot)
+        foot=QLabel(f'MediaRename v{__version__} · Protección activa: no sobrescribe archivos. Los vídeos no identificados como serie o novela permanecen intactos.'); foot.setObjectName('footer'); root.addWidget(foot)
         central=QWidget(); central.setLayout(root); self.setCentralWidget(central)
     def _pathrow(self,label,edit,callback):
         row=QHBoxLayout(); caption=QLabel(label); caption.setMinimumWidth(78); caption.setMaximumWidth(100); caption.setSizePolicy(QSizePolicy.Preferred,QSizePolicy.Preferred); btn=QPushButton('Elegir carpeta'); btn.clicked.connect(callback); row.addWidget(caption); row.addWidget(edit,1); row.addWidget(btn); return row
