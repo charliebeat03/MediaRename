@@ -558,7 +558,9 @@ def test_previously_organized_misnamed_file_is_rescanned_and_replanned(tmp_path)
     source = season / 'Show S01E03.mkv'
     source.write_bytes(b'episode')
     first_job = db.start_scan(str(library), str(library))
-    video = VideoFile(str(source), source.name, source.suffix, source.stat().st_size, '2026-01-01T00:00:00+00:00')
+    initial_scan = VideoScanner().scan(str(library))
+    assert len(initial_scan.videos) == 1
+    video = initial_scan.videos[0]
     db.store_scan(first_job, [video], [])
     info = Identification(str(source), 'Show', 1, 3, 'series', 'SxxExx', 98, 'auto_candidate')
     db.save_identifications(first_job, [info])
@@ -592,7 +594,7 @@ def test_destination_collisions_are_detected_case_insensitively_for_windows(tmp_
     db.store_scan(job, videos, [])
     db.save_identifications(job, [
         Identification(str(paths[0]), 'Show', 1, 3, 'series', 'SxxExx', 98, 'auto_candidate'),
-        Identification(str(paths[1]), 'show', 1, 4, 'series', 'SxxExx', 98, 'auto_candidate'),
+        Identification(str(paths[1]), 'show', 1, 3, 'series', 'SxxExx', 98, 'auto_candidate'),
     ])
     db.finish_scan(job, 2, 'completed')
     plan = Organizer(db).build_plan(job)
