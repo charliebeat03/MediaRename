@@ -116,3 +116,5 @@ Validación en entorno Linux: 54 pruebas aprobadas y `compileall` correcto. La i
 - Los episodios con número cero quedan en revisión y nunca se organizan automáticamente.
 
 - Los nombres canónicos de serie/novela también validan que el episodio/capítulo sea mayor que cero y aplican aliases confirmados sin ignorar conflictos de tipo.
+
+- Los aliases confirmados ya no pueden contradecir silenciosamente un marcador explícito de serie/novela: el caso se envía a revisión.
