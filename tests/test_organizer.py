@@ -545,3 +545,32 @@ def test_launcher_does_not_delete_or_reset_existing_sqlite_database():
     assert 'rc3_first_clean_done.flag' not in lowered
     assert 'del /q "%dbdir%\\mediarename.db"' not in lowered
     assert 'se conservaran la base de datos' in lowered
+
+
+def test_previously_organized_misnamed_file_is_rescanned_and_replanned(tmp_path):
+    from mediarename.core.scanner import VideoScanner
+    db = Database(tmp_path / 'db.sqlite')
+    library = tmp_path / 'library'
+    season = library / 'Show' / 'Show T1'
+    season.mkdir(parents=True)
+    source = season / 'Show S01E03.mkv'
+    source.write_bytes(b'episode')
+    first_job = db.start_scan(str(library), str(library))
+    video = VideoFile(str(source), source.name, source.suffix, source.stat().st_size, '2026-01-01T00:00:00+00:00')
+    db.store_scan(first_job, [video], [])
+    info = Identification(str(source), 'Show', 1, 3, 'series', 'SxxExx', 98, 'auto_candidate')
+    db.save_identifications(first_job, [info])
+    db.finish_scan(first_job, 1, 'completed')
+    with db.connect() as conn:
+        conn.execute("UPDATE media_files SET status='organized' WHERE current_path=?", (str(source),))
+
+    # La segunda ejecución debe volver a descubrirlo, aunque SQLite lo recuerde
+    # como organizado. El organizador decidirá que el nombre no es canónico.
+    scan = VideoScanner().scan(str(library))
+    assert len(scan.videos) == 1
+    second_job = db.start_scan(str(library), str(library))
+    db.store_scan(second_job, scan.videos, [])
+    plan = Organizer(db).build_plan(second_job)
+    assert len(plan) == 1
+    assert plan[0].source == str(source)
+    assert Path(plan[0].destination).name == '03-Show T1.mkv'
