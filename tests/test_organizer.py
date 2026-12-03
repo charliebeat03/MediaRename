@@ -501,3 +501,47 @@ def test_cancel_after_hardlink_keeps_original_and_removes_link(tmp_path, monkeyp
         Organizer._move_without_overwrite(source, destination, cancel)
     assert source.read_bytes() == b'important'
     assert not destination.exists()
+
+
+def test_real_identification_and_organizing_pipeline_handles_banshee_3x09(tmp_path):
+    from mediarename.core.identification import identify
+    db = Database(tmp_path / 'db.sqlite')
+    source = tmp_path / 'banshee 3x09.mkv'
+    source.write_bytes(b'episode')
+    identification = identify(str(source))
+    assert (identification.title, identification.season, identification.episode) == ('banshee', 3, 9)
+    assert identification.collection_type == 'series'
+    job = db.start_scan(str(tmp_path), str(tmp_path / 'library'))
+    video = VideoFile(str(source), source.name, source.suffix, source.stat().st_size, '2026-01-01T00:00:00+00:00')
+    db.store_scan(job, [video], [])
+    db.save_identifications(job, [identification])
+    db.finish_scan(job, 1, 'completed')
+    plan = Organizer(db).build_plan(job)
+    assert len(plan) == 1
+    assert Path(plan[0].destination).parts[-3:] == ('banshee', 'banshee T3', '09-banshee T3.mkv')
+
+
+def test_real_identification_and_organizing_pipeline_handles_009_prefix(tmp_path):
+    from mediarename.core.identification import identify
+    db = Database(tmp_path / 'db.sqlite')
+    source = tmp_path / '009 banshee 3x09.mkv'
+    source.write_bytes(b'episode')
+    identification = identify(str(source))
+    assert identification.title == 'banshee'
+    job = db.start_scan(str(tmp_path), str(tmp_path / 'library'))
+    video = VideoFile(str(source), source.name, source.suffix, source.stat().st_size, '2026-01-01T00:00:00+00:00')
+    db.store_scan(job, [video], [])
+    db.save_identifications(job, [identification])
+    db.finish_scan(job, 1, 'completed')
+    plan = Organizer(db).build_plan(job)
+    assert len(plan) == 1
+    assert Path(plan[0].destination).name == '09-banshee T3.mkv'
+
+
+def test_launcher_does_not_delete_or_reset_existing_sqlite_database():
+    from pathlib import Path
+    launcher = (Path(__file__).resolve().parents[1] / 'ejecutar_mediarename.bat').read_text(encoding='utf-8')
+    lowered = launcher.casefold()
+    assert 'rc3_first_clean_done.flag' not in lowered
+    assert 'del /q "%dbdir%\\mediarename.db"' not in lowered
+    assert 'se conservaran la base de datos' in lowered
