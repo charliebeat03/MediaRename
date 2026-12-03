@@ -39,6 +39,7 @@
 - [ ] Comprobar alias, historial, preferencias y totales esperados tras actualizar.
 
 ## Interfaz
+- [x] Compilar distribución Windows con PyInstaller en GitHub Actions.
 - [ ] Abrir la aplicación en Windows 10/11.
 - [x] Smoke test Qt offscreen: barra ondulada inicia/detiene animación y conserva valor.
 - [x] Smoke test Qt offscreen: brillo del estado inicia/detiene animación.
