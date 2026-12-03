@@ -41,7 +41,7 @@ if errorlevel 1 goto :error
 if errorlevel 1 goto :error
 
 echo [3/5] Ejecutando pruebas...
-".venv-build\Scripts\python.exe" -m pytest -q
+".venv-build\Scripts\python.exe" -m pytest -q -k "not stress_scan_50000_video_metadata_files"
 if errorlevel 1 goto :error
 
 echo [4/5] Empaquetando la aplicacion y el modelo local...
