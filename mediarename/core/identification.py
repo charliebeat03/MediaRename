@@ -228,10 +228,15 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
             else:
                 canonical, alias_type = alias_value, None
             title = canonical
-            if alias_type in {'series', 'novel'} and collection_type == 'unknown':
-                collection_type = alias_type
-                reasons = [reason for reason in reasons if reason != 'El patrón no permite determinar si es serie o novela.']
-                reasons.append(f'Tipo {alias_type} confirmado mediante alias de colección.')
+            if alias_type in {'series', 'novel'}:
+                if collection_type == 'unknown':
+                    collection_type = alias_type
+                    reasons = [reason for reason in reasons if reason != 'El patrón no permite determinar si es serie o novela.']
+                    reasons.append(f'Tipo {alias_type} confirmado mediante alias de colección.')
+                elif collection_type != alias_type:
+                    collection_type = 'unknown'
+                    confidence = min(confidence, 69)
+                    reasons.append('El tipo del alias confirmado contradice el patrón del archivo; requiere revisión.')
             alias_reason = 'Título reconocido mediante alias confirmado.'
             if alias_reason not in reasons:
                 reasons.append(alias_reason)
