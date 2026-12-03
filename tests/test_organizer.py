@@ -4,6 +4,29 @@ from mediarename.core.models import VideoFile, Identification
 from mediarename.core.organizer import Organizer
 
 
+def _force_cross_volume_stats(monkeypatch, source, destination):
+    """Simula st_dev distinto para forzar copia incluso en runners Windows."""
+    original_stat = Path.stat
+
+    class StatProxy:
+        def __init__(self, original, device):
+            self._original = original
+            self.st_dev = device
+
+        def __getattr__(self, name):
+            return getattr(self._original, name)
+
+    def fake_stat(path, *args, **kwargs):
+        result = original_stat(path, *args, **kwargs)
+        if path == source:
+            return StatProxy(result, 101)
+        if path == destination.parent:
+            return StatProxy(result, 202)
+        return result
+
+    monkeypatch.setattr(Path, 'stat', fake_stat)
+
+
 def _scan(db, tmp_path, name, info, destination=None):
     source = tmp_path / name
     source.write_bytes(b'video-fixture')
@@ -267,8 +290,8 @@ def test_cancelled_copy_preserves_original_and_removes_partial_destination(tmp_p
     destination_dir.mkdir()
     destination = destination_dir / 'large-destination.mkv'
     source.write_bytes(b'x' * (10 * 1024 * 1024))
-    # Simula un sistema de archivos que no admite hard-links para forzar la ruta de copia.
-    monkeypatch.setattr('mediarename.core.organizer.os.link', lambda *args, **kwargs: (_ for _ in ()).throw(OSError('hard links unavailable')))
+    # Fuerza st_dev distinto para probar la copia entre volúmenes también en Windows.
+    _force_cross_volume_stats(monkeypatch, source, destination)
     cancel = threading.Event()
 
     def cancel_after_first_chunk(copied, total):
@@ -314,7 +337,8 @@ def test_execute_records_cancelled_operation_and_keeps_source(tmp_path, monkeypa
     organizer = Organizer(db)
     plan = organizer.build_plan(job)
     cancel = threading.Event()
-    monkeypatch.setattr('mediarename.core.organizer.os.link', lambda *args, **kwargs: (_ for _ in ()).throw(OSError('force copy')))
+    destination = Path(plan[0].destination)
+    _force_cross_volume_stats(monkeypatch, source, destination)
 
     def stop_during_copy(index, total, copied, total_bytes, filename):
         cancel.set()
