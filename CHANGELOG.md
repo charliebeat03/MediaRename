@@ -99,3 +99,5 @@ Validación en entorno Linux: 54 pruebas aprobadas y `compileall` correcto. La i
 
 - Se reconocen como equivalentes las carpetas de temporada habituales (`Banshee T3`, `Banshee Temporada 3`, `Banshee Season 3`, `Temporada 3`, `Season 3`, `T3`) para reutilizarlas y no crear duplicados.
 - Los episodios con número cero quedan en revisión y nunca se organizan automáticamente.
+
+- Los nombres canónicos de serie/novela también validan que el episodio/capítulo sea mayor que cero y aplican aliases confirmados sin ignorar conflictos de tipo.
