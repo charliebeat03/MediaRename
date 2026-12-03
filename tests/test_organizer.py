@@ -32,7 +32,7 @@ def test_series_plan_uses_requested_season_folder_and_episode_number(tmp_path):
     assert source.exists()
 
 
-def test_novel_plan_preserves_qualifier_and_pending_goes_to_review_folder(tmp_path):
+def test_novel_plan_preserves_qualifier_and_uses_canonical_filename(tmp_path):
     db = Database(tmp_path / 'db.sqlite')
     path = tmp_path / 'Amor Negro Capitulo 3.mp4'
     info = Identification(str(path), 'Amor Negro (Corea)', None, 3, 'novel', 'chapter', 96, 'confirmed')
@@ -79,7 +79,7 @@ def test_execute_moves_file_and_records_history(tmp_path):
     assert media['current_path'] == str(destination) and media['status'] == 'organized'
 
 
-def test_unresolved_review_is_planned_inside_pending_review_folder(tmp_path):
+def test_unresolved_review_is_left_completely_untouched(tmp_path):
     db = Database(tmp_path / 'db.sqlite')
     path = tmp_path / 'Desconocido Capitulo 03.mp4'
     path.write_bytes(b'video')
@@ -90,12 +90,9 @@ def test_unresolved_review_is_planned_inside_pending_review_folder(tmp_path):
     db.save_identifications(job, [item])
     db.finish_scan(job, 1, 'completed')
     plan = Organizer(db).build_plan(job)
-    assert plan[0].category == 'pendiente'
-    from pathlib import Path
-    assert Path(plan[0].destination).parts[-2:] == (
-        '_PENDIENTE_REVISION', 'Desconocido Capitulo 03.mp4'
-    )
+    assert plan == []
     assert path.exists()
+    assert path.read_bytes() == b'video'
 
 
 def test_reverse_restores_original_path_and_keeps_audit_trail(tmp_path):
@@ -212,7 +209,7 @@ def test_custom_folder_and_filename_templates_are_applied(tmp_path):
     item = Organizer(db).build_plan(job)[0]
     from pathlib import Path
     assert Path(item.destination).parts[-3:] == (
-        'Biblioteca Banshee', 'Temporada 2', 'Show S02E07.mkv'
+        'Biblioteca Banshee', 'Temporada 2', 'Banshee_cap0007.mkv'
     )
     assert source.exists()
 
@@ -332,7 +329,7 @@ def test_execute_records_cancelled_operation_and_keeps_source(tmp_path, monkeypa
     assert operation['status'] == 'cancelled'
 
 
-def test_correct_explicit_series_filename_is_moved_without_renaming(tmp_path):
+def test_explicit_series_filename_is_normalized_when_moved(tmp_path):
     db = Database(tmp_path / 'db.sqlite')
     path = tmp_path / 'entrada' / 'La Casa de Papel S01E03.mkv'
     path.parent.mkdir()
@@ -345,7 +342,7 @@ def test_correct_explicit_series_filename_is_moved_without_renaming(tmp_path):
     db.finish_scan(job, 1, 'completed')
     plan = Organizer(db).build_plan(job)
     assert len(plan) == 1 and plan[0].category == 'organizado'
-    assert Path(plan[0].destination).name == 'La Casa de Papel S01E03.mkv'
+    assert Path(plan[0].destination).name == '03-La Casa de Papel T1.mkv'
 
 
 def test_fake_intermediate_extension_is_removed_but_real_extension_is_preserved(tmp_path):
@@ -417,14 +414,14 @@ def test_already_organized_novel_folder_is_skipped(tmp_path):
     db = Database(tmp_path / 'db.sqlite')
     root = tmp_path / 'Amor Negro (Corea)'
     root.mkdir()
-    source = root / 'Capitulo 003.mp4'
+    source = root / '003-Amor Negro (Corea).mp4'
     source.write_bytes(b'novel')
     dest = tmp_path / 'library'
     dest.mkdir()
     job = db.start_scan(str(tmp_path), str(dest))
     video = VideoFile(str(source), source.name, source.suffix, source.stat().st_size, '2026-01-01T00:00:00+00:00')
     db.store_scan(job, [video], [])
-    info = Identification(str(source), 'Amor Negro (Corea)', None, 3, 'novel', 'chapter', 96, 'confirmed')
+    info = Identification(str(source), 'Amor Negro (Corea)', None, 3, 'novel', 'canonical_novel', 99, 'auto_candidate')
     db.save_identifications(job, [info])
     db.finish_scan(job, 1, 'completed')
 
@@ -432,3 +429,75 @@ def test_already_organized_novel_folder_is_skipped(tmp_path):
     assert organizer.build_plan(job) == []
     assert organizer.skipped_already_organized == 1
     assert source.is_file()
+
+
+def test_banshee_3x09_is_renamed_to_requested_canonical_format(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'banshee 3x09.mkv'
+    info = Identification(str(path), 'banshee', 3, 9, 'series', 'NxN', 96, 'auto_candidate')
+    job, source = _scan(db, tmp_path, path.name, info)
+    plan = Organizer(db).build_plan(job)
+    assert len(plan) == 1
+    assert Path(plan[0].destination).parts[-3:] == (
+        'banshee', 'banshee T3', '09-banshee T3.mkv'
+    )
+    assert source.is_file()
+
+
+def test_existing_library_folder_is_reused_and_zero_padded_prefix_is_removed(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / '009 banshee 3x09.mkv'
+    info = Identification(str(path), 'banshee', 3, 9, 'series', 'NxN', 96, 'auto_candidate')
+    job, source = _scan(db, tmp_path, path.name, info)
+    library = tmp_path / 'library'
+    existing = library / 'Banshee' / 'Banshee T3'
+    existing.mkdir(parents=True)
+    # La carpeta ya existe: el plan debe reutilizarla, no crear una variante.
+    db.save_setting('root_folder_template', '{title}')
+    db.save_setting('season_folder_template', '{title} T{season}')
+    plan = Organizer(db).build_plan(job)
+    assert Path(plan[0].destination).parent == existing
+    assert Path(plan[0].destination).name == '09-banshee T3.mkv'
+    assert source.exists()
+
+
+def test_already_organized_but_misnamed_series_is_replanned_for_rename(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    folder = tmp_path / 'Show' / 'Show T1'
+    folder.mkdir(parents=True)
+    source = folder / 'Show S01E03.mkv'
+    source.write_bytes(b'video')
+    dest = tmp_path / 'library'
+    dest.mkdir()
+    job = db.start_scan(str(tmp_path), str(dest))
+    video = VideoFile(str(source), source.name, source.suffix, source.stat().st_size, '2026-01-01T00:00:00+00:00')
+    db.store_scan(job, [video], [])
+    info = Identification(str(source), 'Show', 1, 3, 'series', 'SxxExx', 98, 'auto_candidate')
+    db.save_identifications(job, [info])
+    db.finish_scan(job, 1, 'completed')
+    organizer = Organizer(db)
+    plan = organizer.build_plan(job)
+    assert len(plan) == 1
+    assert Path(plan[0].destination).name == '03-Show T1.mkv'
+
+
+def test_cancel_after_hardlink_keeps_original_and_removes_link(tmp_path, monkeypatch):
+    import threading
+    import pytest
+    import mediarename.core.organizer as organizer_module
+    from mediarename.core.organizer import MoveCancelled
+    source = tmp_path / 'source.mkv'
+    destination_dir = tmp_path / 'library'
+    destination_dir.mkdir()
+    destination = destination_dir / 'source.mkv'
+    source.write_bytes(b'important')
+    cancel = threading.Event()
+    real_link = organizer_module.os.link
+    def link_then_cancel(src, dst):
+        real_link(src, dst)
+        cancel.set()
+    monkeypatch.setattr(organizer_module.os, 'link', link_then_cancel)
+    with pytest.raises(MoveCancelled):
+        Organizer._move_without_overwrite(source, destination, cancel)
+    assert source.read_bytes() == b'important'
+    assert not destination.exists()
