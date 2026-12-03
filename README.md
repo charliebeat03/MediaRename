@@ -1,139 +1,108 @@
-# MediaRename RC4.2
+# MediaRename 1.0.0 RC4.2
 
-Versión Python + PyQt5. Incluye cancelación cooperativa, progreso ondulado, brillo de estado, optimización de movimientos y notificaciones de bandeja. Consulta `docs/RC4_2_MEJORAS.md` para conocer los cambios y las limitaciones de validación.
+Organizador de vídeos de **series y novelas** para Windows 10/11. Analiza los nombres de archivo, identifica episodios/capítulos, reutiliza bibliotecas existentes y aplica nombres consistentes. No reproduce ni inspecciona el contenido audiovisual.
 
-# MediaRename — candidato 1.0.0-rc2
+## Novedades de RC4.2
 
-Aplicación de escritorio para organizar vídeos de series y novelas en Windows. El motor analiza nombres y metadatos del sistema de archivos; no reproduce ni inspecciona el contenido audiovisual.
+- Modelo adaptativo local integrado: trae un pequeño catálogo inicial y aprende de las correcciones y alias que confirmes en la aplicación.
+- El aprendizaje se guarda en la base SQLite local. No necesita Internet, servicios externos, modelos descargados ni dependencias de machine learning.
+- La pantalla de Preferencias explica cada formato y muestra ejemplos en tiempo real.
+- La bandeja de revisión se llama **MediaRename Revisar** y explica qué significa cada campo.
+- La versión aparece en la parte inferior de la ventana.
+- El ejecutable de Windows se llama **Media Rename.exe** y se entrega dentro de la carpeta **MediaRename**.
 
-## Requisitos
+## Uso de la aplicación
 
-- Windows 10/11 x64.
-- Python 3.12.x para ejecutar desde el código fuente.
-- PyQt5 y SQLite (`sqlite3`, incluido en Python).
+1. En **Mis vídeos**, selecciona la carpeta donde están tus series y novelas.
+2. En **Guardar en**, selecciona dónde quieres organizar la biblioteca. Si lo dejas vacío, se utiliza la carpeta de origen.
+3. Pulsa **Organizar mi biblioteca**.
+4. Revisa el resumen y abre **MediaRename Revisar** si hay nombres que necesitan confirmación.
+5. Confirma el título, tipo, temporada y episodio/capítulo. En el próximo análisis el modelo local podrá reutilizar esas correcciones.
 
-Instalación y ejecución:
+### Ejemplo
 
-```powershell
-python -m pip install -r requirements.txt
-python main.py
+Entrada:
+
+```text
+Descargas/
+├── banshee 3x09.mkv
+├── 009 banshee 3x09.mkv
+└── Mi novela capitulo 023.mp4
 ```
 
-## Flujo actual
-
-1. Seleccionar la carpeta de entrada.
-2. Seleccionar una carpeta de destino (si se deja vacía, el destino del trabajo se toma de la configuración guardada).
-3. Analizar nombres de archivos de vídeo y consultar metadatos básicos.
-4. Confirmar manualmente los casos dudosos desde el centro de revisión.
-5. Revisar la simulación de destinos antes de iniciar movimientos.
-6. Consultar el historial y revertir movimientos cuando la ruta original esté libre.
-
-La interfaz de esta compilación todavía es la interfaz funcional anterior. El rediseño de experiencia de un solo flujo, la guía integrada, la configuración de plantillas simplificada, los avisos modales y la identidad visual/icono se harán en la siguiente fase, después de validar el motor en Windows.
-
-## Estructura que genera el motor
-
-Series:
+Una identificación confirmada de la serie puede producir una estructura como:
 
 ```text
 Destino/
 └── Banshee/
-    ├── Banshee T1/
-    │   ├── 01-Banshee T1.mkv
-    │   └── 02-Banshee T1.mkv
-    └── Banshee T2/
-        └── 01-Banshee T2.mkv
+    └── Banshee T3/
+        └── 09-Banshee T3.mkv
 ```
 
-Novelas:
+La plantilla de salida es configurable. Los nombres concretos dependen de los datos identificados y de las preferencias guardadas.
 
-```text
-Destino/
-└── Amor Negro (Corea)/
-    ├── 001-Amor Negro (Corea).mp4
-    └── 002-Amor Negro (Corea).mp4
-```
+## Modelo local y aprendizaje continuo
 
-Los formatos de salida se pueden configurar mediante los ajustes persistidos del motor; los valores predeterminados son `{title}`, `{title} T{season}`, `{episode:02d}-{title} T{season}{ext}` y `{episode:03d}-{title}{ext}`.
+El componente `mediarename/core/title_model.py` utiliza similitud de texto sobre un catálogo compacto y ejemplos aprendidos. Cuando confirmas una identificación, la base de datos conserva la corrección y los alias. En futuros análisis, el modelo los utiliza como nuevos ejemplos.
 
-Los vídeos no identificados con seguridad como serie o novela permanecen intactos en su ubicación original: no se renombran ni se trasladan a una carpeta de pendientes. Tras confirmar manualmente una identificación, pueden organizarse en una ejecución posterior. Los calificadores como `(Corea)`, `(turca)` y `(Brasil)` se conservan.
+**Límites importantes:**
+- No es un modelo generativo ni consulta catálogos de Internet.
+- No conoce automáticamente todas las producciones del mundo. Aprende de las correcciones que se realicen en esta instalación.
+- Sus sugerencias siempre pasan por revisión cuando no existe una identificación determinista suficientemente segura.
+- El modelo nunca eleva por sí solo un elemento a movimiento automático.
+- La base de datos y el aprendizaje permanecen en el PC, en `%LOCALAPPDATA%\\MediaRename\\mediarename.db`.
 
-## Seguridad de movimientos
+## Seguridad de archivos
 
 - Solo se consideran extensiones de vídeo permitidas.
-- No se calculan hashes ni se inspecciona el contenido para identificar episodios.
-- Se bloquean colisiones y destinos existentes; nunca se sobrescribe.
-- El motor intenta un enlace duro para el movimiento rápido. Si el sistema de archivos no lo permite o las unidades son distintas, utiliza copia exclusiva, verifica el tamaño y solo después retira el nombre original.
-- Si la copia o retirada falla y ambas rutas existen, la operación queda marcada `needs_review`; no se oculta la incidencia ni se borra automáticamente ninguno de los dos archivos.
-- La recuperación y reversión quedan registradas en SQLite.
-- Las rutas ya organizadas por la aplicación se excluyen de análisis posteriores para evitar reprocesarlas; si se detecta un archivo dentro de una biblioteca con un nombre que no cumple la plantilla canónica, se vuelve a planificar para corregirlo.
+- Los archivos que no se reconocen con seguridad como serie o novela permanecen en su ubicación original.
+- Los casos dudosos aparecen en la bandeja **MediaRename Revisar**. Confirmarlos guarda metadatos y aprendizaje; no mueve el archivo desde la pantalla de revisión.
+- Los movimientos no sobrescriben destinos existentes.
+- Se detectan colisiones ignorando mayúsculas/minúsculas para mantener compatibilidad con Windows.
+- La cancelación se comprueba durante el análisis y las operaciones de movimiento/copia.
+- La base SQLite existente se conserva. El lanzador no debe reiniciarla ni eliminarla.
 
-## Pruebas
+## Ejecutar desde el código fuente
+
+Requisitos para desarrollo: Windows 10/11 x64 y Python 3.12.
 
 ```powershell
-python -m pip install -r requirements-dev.txt
-python -m pytest -q
+py -3.12 -m pip install -r requirements.txt -r requirements-dev.txt
+py -3.12 main.py
 ```
 
-`verificar_pruebas_pre_ui.bat` automatiza la instalación de dependencias de prueba y la ejecución. La batería actual contiene 48 pruebas, incluida una prueba de carga de 1 200 archivos sintéticos pequeños. Consulta `docs/PLAN_PRUEBAS_PRE_UI.md` para los casos manuales recomendados en Windows.
+Pruebas:
+
+```powershell
+py -3.12 -m pytest -q
+```
+
+## Crear el ejecutable portable
+
+En Windows con Python 3.12 x64, ejecuta:
+
+```text
+crear_ejecutable_windows.bat
+```
+
+El BAT crea un entorno aislado de compilación, instala PyInstaller, ejecuta las pruebas y genera:
+
+```text
+dist/
+└── MediaRename/
+    ├── Media Rename.exe
+    └── archivos internos de PyInstaller/
+```
+
+Copia **la carpeta MediaRename completa**, no solo el EXE. El PC donde se ejecute no necesita instalar Python, PyQt5, PyInstaller ni dependencias del modelo.
+
+## Construcción automática en GitHub Actions
+
+El workflow `.github/workflows/bootstrap-rc44.yml` ejecuta las pruebas en Ubuntu y Windows. Cuando todas pasan, construye la carpeta portable para Windows x64 y la publica como artefacto `MediaRename-Windows-x64` en la ejecución de Actions (retención de 30 días).
 
 ## Datos locales
 
-En Windows, SQLite se guarda en `%LOCALAPPDATA%\\MediaRename\\mediarename.db`. La base de datos mantiene trabajos, identificaciones, configuración, alias, historial y estado de operaciones.
+- Base de datos: `%LOCALAPPDATA%\\MediaRename\\mediarename.db`
+- Registros: `%LOCALAPPDATA%\\MediaRename\\logs\\mediarename.log`
 
-## Empaquetado Windows
-
-`crear_ejecutable_windows.bat` construye la carpeta `dist/MediaRename/` mediante PyInstaller. Debe ejecutarse en Windows con Python 3.12 x64. Para distribuir la aplicación, se entrega la carpeta completa, no solo el `.exe`.
-
-## Estado de esta versión
-
-Este RC2 incorpora mejoras y pruebas del motor, no un rediseño visual. La interfaz actual no debe considerarse la experiencia final solicitada. Antes de cerrar el producto deben validarse en Windows los casos de unidades distintas, permisos, archivo bloqueado, espacio insuficiente, cancelación y reversión; luego se implementará la pantalla principal simplificada y la identidad visual.
-
-## RC3: uso simplificado
-
-La interfaz principal ahora trabaja en un solo paso: selecciona la carpeta de vídeos, elige un destino opcional y pulsa **Organizar mi biblioteca**. El programa analiza, identifica, crea carpetas y mueve los archivos reconocidos. Al finalizar muestra automáticamente los capítulos faltantes. Los vídeos dudosos o no identificados como serie/novela se dejan intactos en su ubicación original; el usuario puede confirmar su identificación desde la revisión antes de organizarlos.
-
-Las preferencias permiten cambiar el nombre de la carpeta principal, el formato de las carpetas de temporada y los nombres de episodios/capítulos. La guía rápida está integrada en la ventana.
-
-Para pruebas de carga:
-- `python -m pytest -q`: batería automatizada, incluye 1 200 movimientos y escaneo de 50 000 archivos.
-- `python scripts/prueba_estres_100k.py`: escaneo manual de 100 000 archivos sintéticos.
-
-El icono de Windows está en `assets/mediarename.ico` y se utiliza al construir el ejecutable con `crear_ejecutable_windows.bat`.
-
-## RC4 — informe limitado al escaneo y modelo opcional
-
-Para iniciar la aplicación, ejecuta `ejecutar_mediarename.bat`. La base SQLite
-existente se conserva: el BAT no la borra ni la reinicia. Las migraciones de
-esquema son aditivas y deben preservar correcciones, alias, historial y preferencias.
-### Modelo de Google Colab
-
-Solo copia `mediarename_hybrid_training_bundle.zip` (el ZIP que descarga Colab,
-sin descomprimirlo) dentro de `MediaRename\modelo\`. El BAT detecta ese ZIP,
-instala las dependencias opcionales y la aplicación extrae sus artefactos al
-iniciarse. No reemplaces archivos del código fuente.
-
-El paquete conserva catálogos, aliases, episodios, licencias e informes. El
-cargador utiliza `mediarename_vectorizer.joblib`, `mediarename_title_index.npz`,
-`mediarename_training_index.parquet` y `mediarename_collections.csv`.
-
-El modelo es opcional: si no se copia o no puede cargarse, se utiliza el motor
-determinista. Las sugerencias del modelo requieren revisión y nunca autorizan
-movimientos por sí solas.
-
-### Capítulos faltantes
-
-El informe del botón principal se calcula exclusivamente con los archivos
-identificados en el escaneo actual. No informa temporadas ausentes en esa
-selección, aunque existan registros históricos o totales esperados en SQLite.
-Para cada temporada o novela presente detecta huecos desde el capítulo 1 hasta
-el mayor capítulo identificado. Los finales solo se calculan con total esperado
-fiable. El diálogo del flujo principal permite exportar el resultado a TXT.
-
-
-## Política de seguridad de clasificación (actualizada)
-- Solo se mueven archivos identificados como serie o novela con confianza suficiente o confirmación explícita.
-- Los vídeos desconocidos, ambiguos o clasificados como otro tipo de contenido se omiten: no se renombran, no se mueven y no se copian a `_PENDIENTE_REVISION`.
-- Los archivos reconocidos se renombran usando la plantilla configurada incluso si el nombre de entrada ya contiene `SxxExx`, `TxxEyy` o `3x09`.
-- Los directorios de biblioteca y temporada existentes se reutilizan sin duplicarlos por diferencias de mayúsculas/minúsculas.
-- La cancelación se comprueba antes y después de crear un hard-link, antes de retirar el origen y en cada bloque de copia entre volúmenes.
-
+La aplicación no necesita conexión a Internet para identificar, organizar ni aprender de las correcciones.
