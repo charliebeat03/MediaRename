@@ -102,12 +102,9 @@ El icono de Windows está en `assets/mediarename.ico` y se utiliza al construir 
 
 ## RC4 — informe limitado al escaneo y modelo opcional
 
-Para iniciar la aplicación, ejecuta `ejecutar_mediarename.bat`. En el primer
-inicio limpia la base SQLite anterior tras guardar una copia en
-`%LOCALAPPDATA%\MediaRename\backups`. La limpieza inicial queda marcada para
-no borrar las correcciones, aliases, historial o preferencias que se generen
-después.
-
+Para iniciar la aplicación, ejecuta `ejecutar_mediarename.bat`. La base SQLite
+existente se conserva: el BAT no la borra ni la reinicia. Las migraciones de
+esquema son aditivas y deben preservar correcciones, alias, historial y preferencias.
 ### Modelo de Google Colab
 
 Solo copia `mediarename_hybrid_training_bundle.zip` (el ZIP que descarga Colab,
