@@ -91,7 +91,10 @@ class ReviewDialog(QDialog):
             "Ejemplo: para «Banshee 3x09.mkv», escribe Banshee, elige Serie, "
             "temporada 3 y episodio 9. Para una novela, selecciona Novela y no "
             "necesitas indicar temporada. Al confirmar, MediaRename guarda la "
-            "corrección y la reutiliza como ejemplo de aprendizaje local."
+            "corrección y la reutiliza como ejemplo de aprendizaje local. No necesitas "
+            "rellenar Alias para que aprenda: MediaRename guarda automáticamente el título "
+            "extraído del nombre original. Usa Alias solo si quieres añadir otra forma de "
+            "escribir la misma producción."
         )
         help_text.setWordWrap(True)
         help_text.setObjectName("hint")
