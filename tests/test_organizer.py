@@ -561,7 +561,7 @@ def test_real_identification_and_organizing_pipeline_handles_009_prefix(tmp_path
     db.finish_scan(job, 1, 'completed')
     plan = Organizer(db).build_plan(job)
     assert len(plan) == 1
-    assert Path(plan[0].destination).name == '09-banshee T3.mkv'
+    assert Path(plan[0].destination).name == '09-Banshee T3.mkv'
 
 
 def test_launcher_does_not_delete_or_reset_existing_sqlite_database():
