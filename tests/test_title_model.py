@@ -48,6 +48,10 @@ def test_manual_review_automatically_teaches_filename_alias_without_alias_field(
             "INSERT INTO review_items(media_file_id,reason) VALUES(?,?)",
             (media_id, "No se pudo identificar"),
         ).lastrowid
+        conn.execute(
+            "INSERT INTO review_items(media_file_id,reason) VALUES(?,?)",
+            (media_id, "Incidencia duplicada de un escaneo anterior"),
+        )
 
     db.resolve_review(
         review_id, title="Banshee", collection_type="series",
@@ -55,6 +59,7 @@ def test_manual_review_automatically_teaches_filename_alias_without_alias_field(
     )
     aliases = db.get_confirmed_alias_details()
     assert aliases["banshee"] == ("Banshee", "series")
+    assert db.list_pending_reviews() == []
 
     model = OptionalTitleModel(db)
     suggestion = model.suggest("banshee 3x6.mkv")
