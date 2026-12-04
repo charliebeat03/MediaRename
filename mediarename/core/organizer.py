@@ -191,7 +191,7 @@ class Organizer:
         No se abre ni se calcula hash del vídeo.
         """
         series_patterns = {'SxxExx', 'TxxExx', 'NxN', 'season_episode',
-                           'chapter_season_suffix', 'season_chapter_prefix',
+                           'chapter_season_suffix', 'season_chapter_prefix', 'loose_season_chapter',
                            'canonical_series'}
         novel_patterns = {'chapter', 'episode', 'E-number', 'canonical_novel'}
         allowed_patterns = series_patterns if collection_type == 'series' else novel_patterns
