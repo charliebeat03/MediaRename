@@ -483,7 +483,7 @@ def test_existing_library_folder_is_reused_and_zero_padded_prefix_is_removed(tmp
     db.save_setting('season_folder_template', '{title} T{season}')
     plan = Organizer(db).build_plan(job)
     assert Path(plan[0].destination).parent == existing
-    assert Path(plan[0].destination).name == '09-banshee T3.mkv'
+    assert Path(plan[0].destination).name == '09-Banshee T3.mkv'
     assert source.exists()
 
 
