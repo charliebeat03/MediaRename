@@ -535,7 +535,7 @@ def test_real_identification_and_organizing_pipeline_handles_banshee_3x09(tmp_pa
     source = tmp_path / 'banshee 3x09.mkv'
     source.write_bytes(b'episode')
     identification = identify(str(source))
-    assert (identification.title, identification.season, identification.episode) == ('banshee', 3, 9)
+    assert (identification.title, identification.season, identification.episode) == ('Banshee', 3, 9)
     assert identification.collection_type == 'series'
     job = db.start_scan(str(tmp_path), str(tmp_path / 'library'))
     video = VideoFile(str(source), source.name, source.suffix, source.stat().st_size, '2026-01-01T00:00:00+00:00')
@@ -544,7 +544,7 @@ def test_real_identification_and_organizing_pipeline_handles_banshee_3x09(tmp_pa
     db.finish_scan(job, 1, 'completed')
     plan = Organizer(db).build_plan(job)
     assert len(plan) == 1
-    assert Path(plan[0].destination).parts[-3:] == ('banshee', 'banshee T3', '09-banshee T3.mkv')
+    assert Path(plan[0].destination).parts[-3:] == ('Banshee', 'Banshee T3', '09-Banshee T3.mkv')
 
 
 def test_real_identification_and_organizing_pipeline_handles_009_prefix(tmp_path):
@@ -553,7 +553,7 @@ def test_real_identification_and_organizing_pipeline_handles_009_prefix(tmp_path
     source = tmp_path / '009 banshee 3x09.mkv'
     source.write_bytes(b'episode')
     identification = identify(str(source))
-    assert identification.title == 'banshee'
+    assert identification.title == 'Banshee'
     job = db.start_scan(str(tmp_path), str(tmp_path / 'library'))
     video = VideoFile(str(source), source.name, source.suffix, source.stat().st_size, '2026-01-01T00:00:00+00:00')
     db.store_scan(job, [video], [])
