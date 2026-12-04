@@ -75,6 +75,7 @@ def extract_title_candidate(filename: str) -> str:
         r'(?<![a-z0-9])t\s*0*\d{1,2}\s*e\s*0*\d{1,4}(?!\d)',
         r'(?<!\d)0*\d{1,2}\s*[x×]\s*0*\d{1,4}(?!\d)',
         r'\b(?:temporada|season)\s*0*\d{1,2}\b',
+        r'\b0*\d{1,2}\s*(?:ª|a|ra)?\s*temporada\b',
         r'\b(?:cap[ií]tulo|cap|episodio|episode|ep)\s*[-_. ]*0*\d{1,4}\b',
         r'(?<![a-z0-9])t\s*0*\d{1,2}(?![a-z0-9])',
         r'(?<![a-z0-9])s\s*0*\d{1,2}(?![a-z0-9])',
@@ -162,7 +163,7 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
     # no estén contiguos y extrae el título quitando los marcadores.
     if not any(item['season'] is not None for item in matches):
         season_markers = list(re.finditer(
-            r'(?i)(?<![a-z0-9])(?:s|t)\s*0*(\d{1,2})(?!\d)|\b(?:temporada|season)\s*0*(\d{1,2})\b',
+            r'(?i)(?<![a-z0-9])(?:s|t)\s*0*(\d{1,2})(?!\d)|\b(?:temporada|season)\s*0*(\d{1,2})\b|\b0*(\d{1,2})\s*(?:ª|a|ra)?\s*temporada\b',
             name,
         ))
         episode_markers = list(re.finditer(
@@ -171,7 +172,7 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
         ))
         if len(season_markers) == 1 and len(episode_markers) == 1:
             sm, em = season_markers[0], episode_markers[0]
-            season_value = int(sm.group(1) or sm.group(2))
+            season_value = int(next(group for group in sm.groups() if group))
             episode_value = int(em.group(1))
             matches.append({
                 'name': 'loose_season_chapter',
