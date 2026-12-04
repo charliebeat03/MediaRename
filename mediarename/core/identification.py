@@ -51,8 +51,7 @@ def normalize_collection_name(value: str) -> str:
 def format_collection_display_name(value: str) -> str:
     """Normaliza títulos escritos totalmente en minúsculas o mayúsculas.
 
-    Conserva la capitalización mixta deliberada (p. ej. iZombie) y respeta
-    los títulos confirmados por el usuario cuando ya vienen en formato normal.
+    Conserva la capitalización mixta deliberada (p. ej. iZombie).
     """
     text = re.sub(r'\s+', ' ', str(value or '')).strip()
     letters = ''.join(char for char in text if char.isalpha())
@@ -67,31 +66,28 @@ def format_collection_display_name(value: str) -> str:
 
 
 def extract_title_candidate(filename: str) -> str:
-    """Extrae el nombre probable de una producción sin depender del orden.
-
-    Se usa al guardar una corrección manual para aprender automáticamente
-    el título de archivos como 'Banshee 3x009', '3x9 BANSHEE' o
-    'CAP 009 - banshee - T03'.
-    """
-    path_obj = PureWindowsPath(filename) if '\\\\' in filename else Path(filename)
+    """Extrae el nombre probable de una producción sin depender del orden."""
+    path_obj = PureWindowsPath(filename) if '\\' in filename else Path(filename)
     text = _effective_stem(path_obj)
     text = NOISE.sub(' ', text)
-    text = re.sub(r'(?i)\\[[^]]*(?:1080p|720p|480p|2160p|x264|x265|hevc|web[- .]?dl)[^]]*\\]', ' ', text)
+    text = re.sub(r'\[[^]]*(?:1080p|720p|480p|2160p|x264|x265|hevc|web[- .]?dl)[^]]*\]', ' ', text, flags=re.I)
     marker_patterns = (
-        r'(?i)(?<![a-z0-9])s\\s*0*\\d{1,2}\\s*e\\s*0*\\d{1,4}(?!\\d)',
-        r'(?i)(?<![a-z0-9])t\\s*0*\\d{1,2}\\s*e\\s*0*\\d{1,4}(?!\\d)',
-        r'(?i)(?<!\\d)0*\\d{1,2}\\s*[x×]\\s*0*\\d{1,4}(?!\\d)',
-        r'(?i)\\b(?:temporada|season)\\s*0*\\d{1,2}\\b',
-        r'(?i)\\b(?:cap[ií]tulo|cap|episodio|episode|ep)\\s*[-_. ]*0*\\d{1,4}\\b',
-        r'(?i)(?<![a-z0-9])t\\s*0*\\d{1,2}(?![a-z0-9])',
-        r'(?i)(?<![a-z0-9])s\\s*0*\\d{1,2}(?![a-z0-9])',
+        r'(?<![a-z0-9])s\s*0*\d{1,2}\s*e\s*0*\d{1,4}(?!\d)',
+        r'(?<![a-z0-9])t\s*0*\d{1,2}\s*e\s*0*\d{1,4}(?!\d)',
+        r'(?<!\d)0*\d{1,2}\s*[x×]\s*0*\d{1,4}(?!\d)',
+        r'\b(?:temporada|season)\s*0*\d{1,2}\b',
+        r'\b(?:cap[ií]tulo|cap|episodio|episode|ep)\s*[-_. ]*0*\d{1,4}\b',
+        r'(?<![a-z0-9])t\s*0*\d{1,2}(?![a-z0-9])',
+        r'(?<![a-z0-9])s\s*0*\d{1,2}(?![a-z0-9])',
     )
     for pattern in marker_patterns:
-        text = re.sub(pattern, ' ', text)
-    # Elimina prefijos/sufijos numéricos de proveedor, sin borrar números
-    # internos de títulos como 1899.
-    text = re.sub(r'(?i)^\\s*0*\\d{1,4}\\s*[-_. ]+\\s*', '', text)
-    text = re.sub(r'(?i)\\s*[-_. ]+\\d{1,4}\\s*
+        text = re.sub(pattern, ' ', text, flags=re.I)
+    text = re.sub(r'(?i)^\s*0*\d{1,4}\s*[-_. ]+\s*', '', text)
+    text = re.sub(r'(?i)\s*[-_. ]+\d{1,4}\s*$', '', text)
+    text = re.sub(r'\[[^]]*\]|\([^)]*(?:yts|rarbg|eztv|web-dl)[^)]*\)', ' ', text, flags=re.I)
+    text = SEPARATORS.sub(' ', text)
+    text = re.sub(r'^[\s\-–—]+|[\s\-–—]+$', '', text)
+    return format_collection_display_name(MULTISPACE.sub(' ', text).strip())
 
 def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple[str, ...] = (),
              aliases: dict[str, str | tuple[str, str]] | None = None) -> Identification:
