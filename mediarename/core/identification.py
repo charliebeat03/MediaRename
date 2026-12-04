@@ -323,11 +323,6 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
     title = format_collection_display_name(title) if title else title
     return Identification(path, title or None, primary['season'], primary['episode'], collection_type,
                           primary['name'], confidence, status, tuple(dict.fromkeys(reasons)))
-, '', text)
-    text = re.sub(r'\\[[^]]*\\]|\\([^)]*(?:yts|rarbg|eztv|web-dl)[^)]*\\)', ' ', text, flags=re.I)
-    text = SEPARATORS.sub(' ', text)
-    text = re.sub(r'^[\\s\\-–—]+|[\\s\\-–—]+
-
 def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple[str, ...] = (),
              aliases: dict[str, str | tuple[str, str]] | None = None) -> Identification:
     path_obj = PureWindowsPath(path) if '\\' in path else Path(path)
