@@ -49,20 +49,19 @@ def normalize_collection_name(value: str) -> str:
     return re.sub(r'[^a-z0-9]+', ' ', normalized).strip()
 
 def format_collection_display_name(value: str) -> str:
-    """Normaliza títulos escritos totalmente en minúsculas o mayúsculas.
+    """Normaliza títulos totalmente en minúsculas o mayúsculas a estilo legible.
 
-    Conserva la capitalización mixta deliberada (p. ej. iZombie).
+    Usa capitalización de título en español (primera palabra en mayúscula) y
+    conserva la capitalización mixta deliberada, por ejemplo iZombie.
     """
     text = re.sub(r'\s+', ' ', str(value or '')).strip()
     letters = ''.join(char for char in text if char.isalpha())
     if not letters or not (letters.islower() or letters.isupper()):
         return text
-    minor = {'a', 'al', 'con', 'de', 'del', 'el', 'en', 'la', 'las', 'los',
-             'por', 'para', 'un', 'una', 'y', 'the', 'of', 'and', 'in', 'on', 'to'}
     words = text.lower().split(' ')
-    return ' '.join(word if index and word in minor else
-                    (word[:1].upper() + word[1:] if word else word)
-                    for index, word in enumerate(words))
+    if not words:
+        return text
+    return ' '.join([words[0][:1].upper() + words[0][1:], *words[1:]])
 
 
 def extract_title_candidate(filename: str) -> str:
