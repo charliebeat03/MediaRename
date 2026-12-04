@@ -182,7 +182,7 @@ def test_canonical_novel_filename_is_recognized_only_when_it_matches_parent_fold
 
 def test_zero_padded_episode_prefix_is_removed_without_corrupting_numeric_title():
     prefixed = identify('/tmp/009 banshee 3x09.mkv')
-    assert prefixed.title == 'banshee'
+    assert prefixed.title == 'Banshee'
     assert prefixed.season == 3 and prefixed.episode == 9
     numeric_title = identify('/tmp/1899 S01E01.mkv')
     assert numeric_title.title == '1899'
