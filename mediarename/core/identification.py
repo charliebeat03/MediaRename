@@ -97,7 +97,7 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
     # Formato ya organizado por MediaRename: 03-Título T1.
     canonical = re.match(r'(?i)^(?P<episode>\d{1,4})\s*[-_.]\s*(?P<title>.+?)\s+(?:T|temporada|season)\s*0*(?P<season>\d{1,2})$', name.strip())
     if canonical:
-        canonical_title = _clean_title(canonical.group('title'))
+        canonical_title = format_collection_display_name(_clean_title(canonical.group('title')))
         season_number = int(canonical.group('season'))
         episode_number = int(canonical.group('episode'))
         if canonical_title and episode_number > 0:
