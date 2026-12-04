@@ -1,3 +1,13 @@
+## Corrección de reconocimiento y aprendizaje (2026-12-04)
+
+- Reconocimiento ampliado de patrones de temporada/episodio con ceros iniciales y marcadores en distinto orden.
+- Reconocimiento de variantes como `Banshee 3x009`, `banshee 3x6`, `3x009 BANSHEE`, `CAP 009 - Banshee - T03` y formatos con `S03E009`, `T03 CAP 009` o `3ª temporada`.
+- Al confirmar una revisión, MediaRename extrae y guarda automáticamente el título detectado como alias de esa colección. Ya no es necesario rellenar manualmente el campo de alias para enseñar al modelo.
+- El modelo usa la misma extracción para comparar nombres nuevos y consulta las colecciones previamente identificadas.
+- Se normalizan títulos escritos completamente en minúsculas o mayúsculas sin separar una misma serie en colecciones diferentes.
+- El modelo puede proponer un título aunque no encuentre el número de episodio, pero mantiene el archivo en revisión y no inventa temporada/capítulo.
+- Las revisiones antiguas dejan de bloquear la organización cuando una nueva identificación vuelve a ser segura.
+
 ## 1.0.0rc4.post2 — RC4.2 (modelo local, UX y empaquetado)
 
 - Sustituido el cargador opcional de artefactos Colab por un modelo adaptativo ligero integrado en el código.

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from mediarename.core.identification import format_collection_display_name
 from pathlib import Path
 import os
 import re
@@ -191,7 +192,7 @@ class Organizer:
         No se abre ni se calcula hash del vídeo.
         """
         series_patterns = {'SxxExx', 'TxxExx', 'NxN', 'season_episode',
-                           'chapter_season_suffix', 'season_chapter_prefix',
+                           'chapter_season_suffix', 'season_chapter_prefix', 'loose_season_chapter',
                            'canonical_series'}
         novel_patterns = {'chapter', 'episode', 'E-number', 'canonical_novel'}
         allowed_patterns = series_patterns if collection_type == 'series' else novel_patterns
@@ -249,7 +250,7 @@ class Organizer:
                     self.skipped_already_organized += 1
                     self.database.mark_media_organized(int(row['media_id']))
                     continue
-                clean_title = self._safe_component(title)
+                clean_title = self._safe_component(format_collection_display_name(title))
                 values = {'title': clean_title, 'season': int(season or 0),
                           'episode': int(episode), 'ext': source.suffix.lower()}
                 root_name = self._safe_component(self._template('root_folder_template').format_map(values))

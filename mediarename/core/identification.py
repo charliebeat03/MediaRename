@@ -48,6 +48,46 @@ def normalize_collection_name(value: str) -> str:
     normalized = ''.join(ch for ch in normalized if not unicodedata.combining(ch))
     return re.sub(r'[^a-z0-9]+', ' ', normalized).strip()
 
+def format_collection_display_name(value: str) -> str:
+    """Normaliza títulos totalmente en minúsculas o mayúsculas a estilo legible.
+
+    Usa capitalización de título en español (primera palabra en mayúscula) y
+    conserva la capitalización mixta deliberada, por ejemplo iZombie.
+    """
+    text = re.sub(r'\s+', ' ', str(value or '')).strip()
+    letters = ''.join(char for char in text if char.isalpha())
+    if not letters or not (letters.islower() or letters.isupper()):
+        return text
+    words = text.lower().split(' ')
+    if not words:
+        return text
+    return ' '.join([words[0][:1].upper() + words[0][1:], *words[1:]])
+
+
+def extract_title_candidate(filename: str) -> str:
+    """Extrae el nombre probable de una producción sin depender del orden."""
+    path_obj = PureWindowsPath(filename) if '\\' in filename else Path(filename)
+    text = _effective_stem(path_obj)
+    text = NOISE.sub(' ', text)
+    text = re.sub(r'\[[^]]*(?:1080p|720p|480p|2160p|x264|x265|hevc|web[- .]?dl)[^]]*\]', ' ', text, flags=re.I)
+    marker_patterns = (
+        r'(?<![a-z0-9])s\s*0*\d{1,2}\s*e\s*0*\d{1,4}(?!\d)',
+        r'(?<![a-z0-9])t\s*0*\d{1,2}\s*e\s*0*\d{1,4}(?!\d)',
+        r'(?<!\d)0*\d{1,2}\s*[x×]\s*0*\d{1,4}(?!\d)',
+        r'\b(?:temporada|season)\s*0*\d{1,2}\b',
+        r'\b0*\d{1,2}\s*(?:ª|a|ra)?\s*temporada\b',
+        r'\b(?:cap[ií]tulo|cap|episodio|episode|ep)\s*[-_. ]*0*\d{1,4}\b',
+        r'(?<![a-z0-9])t\s*0*\d{1,2}(?![a-z0-9])',
+        r'(?<![a-z0-9])s\s*0*\d{1,2}(?![a-z0-9])',
+    )
+    for pattern in marker_patterns:
+        text = re.sub(pattern, ' ', text, flags=re.I)
+    text = re.sub(r'(?i)^\s*0*\d{1,4}\s*[-_. ]+\s*', '', text)
+    text = re.sub(r'(?i)\s*[-_. ]+\d{1,4}\s*$', '', text)
+    text = re.sub(r'\[[^]]*\]|\([^)]*(?:yts|rarbg|eztv|web-dl)[^)]*\)', ' ', text, flags=re.I)
+    text = SEPARATORS.sub(' ', text)
+    text = re.sub(r'^[\s\-–—]+|[\s\-–—]+$', '', text)
+    return format_collection_display_name(MULTISPACE.sub(' ', text).strip())
 
 def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple[str, ...] = (),
              aliases: dict[str, str | tuple[str, str]] | None = None) -> Identification:
@@ -57,7 +97,7 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
     # Formato ya organizado por MediaRename: 03-Título T1.
     canonical = re.match(r'(?i)^(?P<episode>\d{1,4})\s*[-_.]\s*(?P<title>.+?)\s+(?:T|temporada|season)\s*0*(?P<season>\d{1,2})$', name.strip())
     if canonical:
-        canonical_title = _clean_title(canonical.group('title'))
+        canonical_title = format_collection_display_name(_clean_title(canonical.group('title')))
         season_number = int(canonical.group('season'))
         episode_number = int(canonical.group('episode'))
         if canonical_title and episode_number > 0:
@@ -118,6 +158,32 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
                 'season': season, 'episode': int(match.group('episode')),
                 'score': score, 'kind': kind,
             })
+    # Algunos proveedores separan el capítulo y la temporada con el título
+    # en medio: "CAP 009 - Banshee - T03". Reconoce ambos marcadores aunque
+    # no estén contiguos y extrae el título quitando los marcadores.
+    if not any(item['season'] is not None for item in matches):
+        season_markers = list(re.finditer(
+            r'(?i)(?<![a-z0-9])(?:s|t)\s*0*(\d{1,2})(?!\d)|\b(?:temporada|season)\s*0*(\d{1,2})\b|\b0*(\d{1,2})\s*(?:ª|a|ra)?\s*temporada\b',
+            name,
+        ))
+        episode_markers = list(re.finditer(
+            r'(?i)\b(?:cap[ií]tulo|cap|episodio|episode|ep)\s*[-_. ]*0*(\d{1,4})(?!\d)',
+            name,
+        ))
+        if len(season_markers) == 1 and len(episode_markers) == 1:
+            sm, em = season_markers[0], episode_markers[0]
+            season_value = int(next(group for group in sm.groups() if group))
+            episode_value = int(em.group(1))
+            matches.append({
+                'name': 'loose_season_chapter',
+                'start': min(sm.start(), em.start()),
+                'end': max(sm.end(), em.end()),
+                'season': season_value,
+                'episode': episode_value,
+                'score': 95,
+                'kind': 'series',
+            })
+
     if not matches:
         return Identification(path, None, None, None, 'unknown', None, 0, 'review',
                               ('No se encontró un patrón explícito de episodio.',))
@@ -135,9 +201,13 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
     primary = matches[0]
     title = _clean_title(name[:primary['start']])
     if not title:
-        # Admite nombres como "S01E02 - Título" sin descartar el texto posterior.
+        # Admite marcadores al principio y también separados por el título.
         next_start = matches[1]['start'] if len(matches) > 1 else len(name)
         title = _clean_title(name[primary['end']:next_start])
+    if not title or primary['name'] == 'loose_season_chapter':
+        extracted = extract_title_candidate(name)
+        if extracted:
+            title = extracted
 
     reasons: list[str] = []
     conflicting = any(
@@ -250,5 +320,6 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
         status = 'review'
     else:
         status = 'auto_candidate'
+    title = format_collection_display_name(title) if title else title
     return Identification(path, title or None, primary['season'], primary['episode'], collection_type,
                           primary['name'], confidence, status, tuple(dict.fromkeys(reasons)))

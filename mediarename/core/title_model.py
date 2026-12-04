@@ -7,6 +7,7 @@ import re
 import unicodedata
 from difflib import SequenceMatcher
 from pathlib import Path
+from mediarename.core.identification import extract_title_candidate
 
 _SEED = (
     ("Banshee", "series", ("banshee",)),
@@ -62,6 +63,14 @@ class OptionalTitleModel:
                 for row in rows:
                     self._add(row["alias"], row["title"], row["collection_type"])
                     self._add(row["title"], row["title"], row["collection_type"])
+                # Toda colección identificada previamente es también un ejemplo
+                # canónico, aunque el usuario no haya creado un alias explícito.
+                collections = db.execute(
+                    """SELECT title, collection_type FROM collections
+                       WHERE collection_type IN ('series','novel')"""
+                ).fetchall()
+                for row in collections:
+                    self._add(row["title"], row["title"], row["collection_type"])
                 learned = db.execute(
                     """SELECT rule_value FROM learned_rules
                        WHERE rule_type='manual_confirmation' ORDER BY id"""
@@ -78,20 +87,9 @@ class OptionalTitleModel:
 
     @staticmethod
     def _query(value: str) -> str:
-        text = Path(str(value)).stem
-        text = re.sub(
-            r"(?i)\b(?:S\d{1,2}\s*E\d{1,4}|T\d{1,2}\s*E\d{1,4}|"
-            r"\d{1,2}\s*[xX]\s*\d{1,4}|(?:temporada|season)\s*\d{1,2}|"
-            r"(?:cap[ií]tulo|cap|episodio|episode|ep)\s*\d{1,4})\b",
-            " ", text,
-        )
-        text = re.sub(
-            r"(?i)\b(?:2160p|1080p|720p|480p|full[ ._-]?hd|hd|web[- .]?dl|"
-            r"webrip|bluray|x264|x265|hevc)\b", " ", text,
-        )
-        text = re.sub(r"^[\s._-]*\d{2,4}[\s._-]+", " ", text)
-        text = re.sub(r"\s+\d{1,4}$", " ", text)
-        return _plain(re.sub(r"[._-]+", " ", text))
+        # Comparte la extracción tolerante del identificador principal:
+        # funciona con rutas Windows y marcadores antes o después del título.
+        return _plain(extract_title_candidate(str(value)))
 
     @staticmethod
     def _similarity(left: str, right: str) -> float:

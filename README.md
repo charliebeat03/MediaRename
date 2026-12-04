@@ -1,4 +1,4 @@
-# MediaRename 1.0.0 RC4.2
+# MediaRename 1.0.0 RC4.3
 
 Organizador de vídeos de **series y novelas** para Windows 10/11. Analiza los nombres de archivo, identifica episodios/capítulos, reutiliza bibliotecas existentes y aplica nombres consistentes. No reproduce ni inspecciona el contenido audiovisual.
 

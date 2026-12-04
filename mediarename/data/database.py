@@ -142,13 +142,20 @@ class Database:
         return {key: next(iter(titles)) for key, titles in candidates.items() if len(titles) == 1}
 
     def get_confirmed_alias_details(self) -> dict[str, tuple[str, str]]:
-        """Alias exactos con tipo de colección; colisiones quedan sin aplicar."""
+        """Devuelve nombres y alias de colecciones; colisiones quedan sin aplicar."""
+        from mediarename.core.identification import normalize_collection_name
         with self.connect() as db:
-            rows = db.execute("""SELECT a.normalized_alias, c.title, c.collection_type
-                FROM aliases a JOIN collections c ON c.id=a.collection_id ORDER BY a.id""").fetchall()
+            rows = db.execute("""SELECT c.normalized_title AS normalized_alias, c.title, c.collection_type
+                FROM collections c WHERE c.collection_type IN ('series','novel')
+                UNION ALL
+                SELECT a.normalized_alias, c.title, c.collection_type
+                FROM aliases a JOIN collections c ON c.id=a.collection_id
+                WHERE c.collection_type IN ('series','novel')
+                ORDER BY normalized_alias""").fetchall()
         candidates: dict[str, set[tuple[str, str]]] = {}
         for row in rows:
-            candidates.setdefault(row['normalized_alias'], set()).add((row['title'], row['collection_type']))
+            key = row['normalized_alias'] or normalize_collection_name(row['title'])
+            candidates.setdefault(key, set()).add((row['title'], row['collection_type']))
         return {key: next(iter(values)) for key, values in candidates.items() if len(values) == 1}
 
     def list_aliases(self):
@@ -290,8 +297,8 @@ class Database:
     def resolve_review(self, review_id: int, *, title: str, collection_type: str,
                        season: int | None, episode: int, save_alias: str | None = None):
         """Confirma manualmente una identificación; no mueve ni renombra el archivo."""
-        from mediarename.core.identification import normalize_collection_name
-        title = title.strip()
+        from mediarename.core.identification import normalize_collection_name, format_collection_display_name
+        title = format_collection_display_name(title.strip())
         if not title or collection_type not in {'series', 'novel'}:
             raise ValueError('Indica un título y selecciona serie o novela.')
         if episode < 1 or (season is not None and season < 0):
@@ -322,10 +329,19 @@ class Database:
             db.execute("""UPDATE identification_results SET title_candidate=?,season_number=?,episode_number=?,
                 collection_type=?,confidence=100,status='confirmed',reasons=? WHERE media_file_id=?""",
                 (title, season, episode, collection_type, 'Confirmado manualmente por el usuario.', review['media_file_id']))
-            db.execute("""UPDATE review_items SET status='resolved',resolution=?,description=? WHERE id=?""",
-                       ('Identificación confirmada manualmente', title, review_id))
+            # Puede haber más de una incidencia pendiente para el mismo archivo
+            # (por reescaneos/versiones anteriores). Una confirmación resuelve todas.
+            db.execute("""UPDATE review_items SET status='resolved',resolution=?,description=?
+                WHERE media_file_id=? AND status='pending'""",
+                       ('Identificación confirmada manualmente', title, review['media_file_id']))
+            # Aprende automáticamente el título extraído del nombre original.
+            # Así no depende de que el usuario rellene manualmente el campo Alias.
+            from mediarename.core.identification import extract_title_candidate
+            automatic_alias = extract_title_candidate(review['original_name'])
+            aliases_to_save = [automatic_alias]
             if save_alias and save_alias.strip():
-                alias = save_alias.strip()
+                aliases_to_save.append(save_alias.strip())
+            for alias in dict.fromkeys(value for value in aliases_to_save if value):
                 alias_norm = normalize_collection_name(alias)
                 if alias_norm:
                     db.execute("""INSERT INTO aliases(collection_id,alias,normalized_alias) VALUES(?,?,?)
@@ -493,6 +509,12 @@ class Database:
                     exists = db.execute("SELECT 1 FROM review_items WHERE media_file_id=? AND status='pending' LIMIT 1", (media['id'],)).fetchone()
                     if not exists:
                         db.execute("INSERT INTO review_items(media_file_id,reason) VALUES(?,?)", (media['id'],reason))
+                elif item.status in {'auto_candidate', 'confirmed'}:
+                    # Si una corrección/aprendizaje posterior ya identifica el archivo,
+                    # una revisión antigua no debe bloquear su organización.
+                    db.execute("""UPDATE review_items SET status='resolved',
+                        resolution='Identificación reconocida tras actualizar el aprendizaje'
+                        WHERE media_file_id=? AND status='pending'""", (media['id'],))
 
 
     def mark_media_organized(self, media_id: int) -> None:
