@@ -230,3 +230,41 @@ def test_explicit_series_marker_rejects_alias_confirmed_as_novel():
     assert item.collection_type == 'unknown'
     assert item.confidence < 90
     assert any('contradice el patrón' in reason for reason in item.reasons)
+
+
+def test_nx_n_accepts_zero_padded_and_short_episode_numbers_in_any_case():
+    for filename, expected_episode in [
+        ("Banshee 3x009.mkv", 9),
+        ("banshee 3x6.mkv", 6),
+        ("BANSHEE 03X0006.mkv", 6),
+        ("3x009 BANSHEE.mkv", 9),
+        ("009 banshee 3x009.mkv", 9),
+    ]:
+        item = identify("/tmp/" + filename)
+        assert item.title == "Banshee"
+        assert item.season == 3
+        assert item.episode == expected_episode
+        assert item.collection_type == "series"
+        assert item.status == "auto_candidate"
+
+
+def test_season_and_chapter_labels_can_be_separated_by_title():
+    for filename, expected_episode in [
+        ("CAP 009 - banshee - T03.mkv", 9),
+        ("Banshee CAP 6 T3.mkv", 6),
+        ("T03 - CAP 0009 - BANSHEE.mkv", 9),
+    ]:
+        item = identify("/tmp/" + filename)
+        assert item.title == "Banshee"
+        assert item.season == 3
+        assert item.episode == expected_episode
+        assert item.collection_type == "series"
+        assert item.status == "auto_candidate"
+
+
+def test_all_lowercase_or_uppercase_titles_get_normalized_display_case():
+    lower = identify("/tmp/suits 1x02.mkv")
+    upper = identify("/tmp/SUITS 1x03.mkv")
+    assert lower.title == upper.title == "Suits"
+    spanish_lower = identify("/tmp/la casa de papel 1x02.mkv")
+    assert spanish_lower.title == "La casa de Papel"
