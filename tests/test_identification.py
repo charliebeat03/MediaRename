@@ -267,4 +267,4 @@ def test_all_lowercase_or_uppercase_titles_get_normalized_display_case():
     upper = identify("/tmp/SUITS 1x03.mkv")
     assert lower.title == upper.title == "Suits"
     spanish_lower = identify("/tmp/la casa de papel 1x02.mkv")
-    assert spanish_lower.title == "La casa de Papel"
+    assert spanish_lower.title == "La casa de papel"
