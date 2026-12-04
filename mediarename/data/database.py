@@ -329,8 +329,11 @@ class Database:
             db.execute("""UPDATE identification_results SET title_candidate=?,season_number=?,episode_number=?,
                 collection_type=?,confidence=100,status='confirmed',reasons=? WHERE media_file_id=?""",
                 (title, season, episode, collection_type, 'Confirmado manualmente por el usuario.', review['media_file_id']))
-            db.execute("""UPDATE review_items SET status='resolved',resolution=?,description=? WHERE id=?""",
-                       ('Identificación confirmada manualmente', title, review_id))
+            # Puede haber más de una incidencia pendiente para el mismo archivo
+            # (por reescaneos/versiones anteriores). Una confirmación resuelve todas.
+            db.execute("""UPDATE review_items SET status='resolved',resolution=?,description=?
+                WHERE media_file_id=? AND status='pending'""",
+                       ('Identificación confirmada manualmente', title, review['media_file_id']))
             # Aprende automáticamente el título extraído del nombre original.
             # Así no depende de que el usuario rellene manualmente el campo Alias.
             from mediarename.core.identification import extract_title_candidate
