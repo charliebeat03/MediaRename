@@ -297,8 +297,8 @@ class Database:
     def resolve_review(self, review_id: int, *, title: str, collection_type: str,
                        season: int | None, episode: int, save_alias: str | None = None):
         """Confirma manualmente una identificación; no mueve ni renombra el archivo."""
-        from mediarename.core.identification import normalize_collection_name
-        title = title.strip()
+        from mediarename.core.identification import normalize_collection_name, format_collection_display_name
+        title = format_collection_display_name(title.strip())
         if not title or collection_type not in {'series', 'novel'}:
             raise ValueError('Indica un título y selecciona serie o novela.')
         if episode < 1 or (season is not None and season < 0):
