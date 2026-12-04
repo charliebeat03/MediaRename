@@ -158,6 +158,32 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
                 'season': season, 'episode': int(match.group('episode')),
                 'score': score, 'kind': kind,
             })
+    # Algunos proveedores separan el capítulo y la temporada con el título
+    # en medio: "CAP 009 - Banshee - T03". Reconoce ambos marcadores aunque
+    # no estén contiguos y extrae el título quitando los marcadores.
+    if not any(item['season'] is not None for item in matches):
+        season_markers = list(re.finditer(
+            r'(?i)(?<![a-z0-9])(?:s|t)\s*0*(\d{1,2})(?!\d)|\b(?:temporada|season)\s*0*(\d{1,2})\b',
+            name,
+        ))
+        episode_markers = list(re.finditer(
+            r'(?i)\b(?:cap[ií]tulo|cap|episodio|episode|ep)\s*[-_. ]*0*(\d{1,4})(?!\d)',
+            name,
+        ))
+        if len(season_markers) == 1 and len(episode_markers) == 1:
+            sm, em = season_markers[0], episode_markers[0]
+            season_value = int(sm.group(1) or sm.group(2))
+            episode_value = int(em.group(1))
+            matches.append({
+                'name': 'loose_season_chapter',
+                'start': min(sm.start(), em.start()),
+                'end': max(sm.end(), em.end()),
+                'season': season_value,
+                'episode': episode_value,
+                'score': 95,
+                'kind': 'series',
+            })
+
     if not matches:
         return Identification(path, None, None, None, 'unknown', None, 0, 'review',
                               ('No se encontró un patrón explícito de episodio.',))
@@ -175,9 +201,13 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
     primary = matches[0]
     title = _clean_title(name[:primary['start']])
     if not title:
-        # Admite nombres como "S01E02 - Título" sin descartar el texto posterior.
+        # Admite marcadores al principio y también separados por el título.
         next_start = matches[1]['start'] if len(matches) > 1 else len(name)
         title = _clean_title(name[primary['end']:next_start])
+    if not title or primary['name'] == 'loose_season_chapter':
+        extracted = extract_title_candidate(name)
+        if extracted:
+            title = extracted
 
     reasons: list[str] = []
     conflicting = any(
