@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mediarename"
-version = "1.0.0rc4.post2"
+version = "1.0.0rc4.post3"
 description = "Organizador local de series y novelas para Windows"
 requires-python = ">=3.12,<3.13"
 dependencies = ["PyQt5>=5.15.10,<5.16"]
