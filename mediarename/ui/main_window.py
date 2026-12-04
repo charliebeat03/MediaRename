@@ -176,21 +176,26 @@ class OrganizeWorker(QThread):
                 if self.cancel_event.is_set(): raise ScanCancelled()
                 parent_name,siblings=contexts[v.full_path]
                 item = identify(v.full_path,parent_name=parent_name,sibling_titles=siblings,aliases=aliases)
-                # El modelo solo propone un título para revisión; nunca eleva
-                # confianza a auto_candidate ni autoriza movimientos.
-                if item.episode is not None:
-                    suggestion = title_model.suggest(Path(v.full_path).stem)
-                    if suggestion and suggestion['score'] >= 0.55 and suggestion['margin'] >= 0.04:
-                        model_disagrees = bool(item.title) and normalize_collection_name(item.title) != normalize_collection_name(suggestion['title'])
-                        can_supply = not item.title
-                        can_correct = model_disagrees and suggestion['score'] >= 0.62 and suggestion['margin'] >= 0.06
-                        if can_supply or can_correct:
-                            from dataclasses import replace
-                            item = replace(item, title=suggestion['title'],
-                                collection_type=suggestion['collection_type'],
-                                confidence=min(85, max(70, int(suggestion['score'] * 100))),
-                                status='review', reasons=item.reasons + (
-                                    f"Candidato sugerido por modelo opcional ({suggestion['score']:.2f}, margen {suggestion['margin']:.2f}); requiere confirmación manual.",))
+                # El modelo se consulta aunque el parser no encuentre episodio:
+                # puede proponer el título para revisión, pero nunca inventa temporada
+                # ni capítulo ni autoriza movimientos.
+                suggestion = title_model.suggest(Path(v.full_path).name)
+                if suggestion and suggestion['score'] >= 0.55 and suggestion['margin'] >= 0.04:
+                    model_disagrees = bool(item.title) and normalize_collection_name(item.title) != normalize_collection_name(suggestion['title'])
+                    same_identity = bool(item.title) and not model_disagrees
+                    can_supply = not item.title
+                    can_correct = model_disagrees and suggestion['score'] >= 0.62 and suggestion['margin'] >= 0.06
+                    if same_identity and item.title != suggestion['title']:
+                        # Misma identidad, capitalización canónica del catálogo/aprendizaje.
+                        from dataclasses import replace
+                        item = replace(item, title=suggestion['title'])
+                    elif can_supply or can_correct:
+                        from dataclasses import replace
+                        item = replace(item, title=suggestion['title'],
+                            collection_type=suggestion['collection_type'],
+                            confidence=min(85, max(70, int(suggestion['score'] * 100))),
+                            status='review', reasons=item.reasons + (
+                                f"Candidato sugerido por aprendizaje local ({suggestion['score']:.2f}, margen {suggestion['margin']:.2f}); requiere confirmación manual.",))
                 identified.append(item)
                 if i%500==0: self.progress.emit(30+int(20*i/total),f'Identificando… {i:,}/{len(pending):,}')
             self.db.save_identifications(job,identified,self.cancel_event)
