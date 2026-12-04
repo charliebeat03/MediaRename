@@ -465,7 +465,7 @@ def test_banshee_3x09_is_renamed_to_requested_canonical_format(tmp_path):
     plan = Organizer(db).build_plan(job)
     assert len(plan) == 1
     assert Path(plan[0].destination).parts[-3:] == (
-        'banshee', 'banshee T3', '09-banshee T3.mkv'
+        'Banshee', 'Banshee T3', '09-Banshee T3.mkv'
     )
     assert source.is_file()
 
