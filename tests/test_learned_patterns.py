@@ -31,7 +31,7 @@ def test_learns_unknown_series_numeric_layout_and_reuses_it(tmp_path):
     )
     model = OptionalTitleModel(db)
     result = model.identify_from_learned_pattern(
-        "Serie Alpha 009Q2.mkv", title="Serie Alpha"
+        "Serie Alpha 009Q2.mkv"
     )
     assert result is not None
     assert result["collection_type"] == "series"
