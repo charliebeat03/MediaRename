@@ -168,11 +168,13 @@ class Organizer:
         # Entre volúmenes se copia desde un descriptor estable y se compara
         # su identidad/metadatos antes de retirar el original.
         created_identity = None
+        source_identity = None
         try:
             copied_bytes = 0
             with source.open('rb') as src:
                 source_before = os.fstat(src.fileno())
-                if Organizer._stat_identity(source_before) != Organizer._stat_identity(source.lstat()):
+                source_identity = Organizer._stat_identity(source_before)
+                if source_identity != Organizer._stat_identity(source.lstat()):
                     raise OSError('El origen fue sustituido al iniciar la copia; se conserva.')
                 total_bytes = int(source_before.st_size)
                 with destination.open('xb') as dst:
@@ -230,9 +232,18 @@ class Organizer:
             if created_identity is not None and Organizer._path_exists(destination):
                 try:
                     current_destination = destination.lstat()
+                    source_still_original = False
+                    if source_identity is not None and Organizer._path_exists(source):
+                        try:
+                            source_still_original = (
+                                not source.is_symlink()
+                                and Organizer._stat_identity(source.lstat()) == source_identity
+                            )
+                        except OSError:
+                            source_still_original = False
                     if (not destination.is_symlink()
                             and Organizer._stat_identity(current_destination) == created_identity
-                            and source.exists()):
+                            and source_still_original):
                         destination.unlink()
                 except OSError:
                     pass
