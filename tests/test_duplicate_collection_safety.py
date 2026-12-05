@@ -120,8 +120,10 @@ def test_same_title_series_and_novel_keep_separate_aliases_and_no_ambiguous_alia
     assert (series.title, series.collection_type, series.season, series.episode) == (
         "Auro", "series", 1, 2
     )
-    assert (novel.title, novel.collection_type, novel.season, novel.episode) == (
-        "Auro", "novel", None, 2
+    # Como el alias está compartido por una serie y una novela, el marcador
+    # Capítulo por sí solo no debe decidir el tipo: se conserva para revisión.
+    assert (novel.title, novel.collection_type, novel.season, novel.episode, novel.status) == (
+        "Auro", "unknown", None, 2, "review"
     )
 
 
