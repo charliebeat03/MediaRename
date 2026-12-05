@@ -296,3 +296,6 @@
 
 - Primera CI de PR #26, ejecución `47533380534`, SHA `958cddaeaef3cce895e819c1cb853731d7ae2297`: Linux pasó, pero Windows mostró que el sistema de archivos/descriptor puede permitir la escritura concurrente además de bloquearla. El primer ajuste asumía siempre bloqueo y la aserción falló porque el origen sí cambió a bytes B. No fue un fallo de producción.
 - Corrección: la prueba ahora registra explícitamente si la mutación se completó o fue bloqueada. Si se completó, exige bytes B y detección del cambio; si fue bloqueada, exige bytes A. En ambos casos exige error de operación y limpieza del destino parcial. SHA actualizado `5615c5e9787c6a7c0d692012a1a93968076a42e0`; CI nueva `47533570760` en cola.
+
+- CI actualizada de PR #26 sobre SHA `5615c5e9787c6a7c0d692012a1a93968076a42e0`, ejecución `47533570760`: Linux aprobó; Windows está ejecutando la suite. La PR sigue abierta y falta también build portable.
+- CI push de main tras integrar PR #25, ejecución `47533484764`: pruebas Windows/Linux aprobadas; build portable Windows x64 en curso. La ejecución push anterior tras PR #23 que falló en Windows fue seguida por otra ejecución push sobre main que sí pasó, lo que confirma que el escenario tenía un componente dependiente del comportamiento de sharing/FS. PR #26 estabiliza esa prueba sin alterar producción.
