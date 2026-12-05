@@ -1489,4 +1489,4 @@ def test_cross_volume_move_preserves_source_if_destination_is_replaced_during_me
     with db.connect() as conn:
         media = conn.execute('SELECT current_path,status FROM media_files WHERE id=1').fetchone()
     assert media['current_path'] == str(source)
-    assert media['status'] == 'scanned'
+    assert media['status'] == 'confirmed'
