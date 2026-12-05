@@ -350,6 +350,16 @@ class Database:
             db.execute("""INSERT INTO learned_rules(scope,collection_id,rule_type,rule_value)
                 VALUES('collection',?,'manual_confirmation',?)""",
                 (collection_id, f"{review['original_name']} => {title} [{collection_type}]"))
+            # Aprende también la estructura del nombre, no solo el alias del título.
+            # Esto permite reconocer formatos nuevos con los mismos marcadores y
+            # posiciones numéricas en futuras series o novelas.
+            from mediarename.core.learned_patterns import build_pattern, encode_pattern
+            learned_pattern = build_pattern(review['original_name'], title, collection_type, season, episode)
+            if learned_pattern:
+                db.execute("""INSERT INTO learned_rules(scope,collection_id,rule_type,rule_value)
+                    VALUES('global',NULL,'filename_pattern',?)""",
+                    (encode_pattern(learned_pattern),))
+
 
     def dismiss_review(self, review_id: int, reason: str = 'Descartado por el usuario') -> bool:
         with self.connect() as db:
