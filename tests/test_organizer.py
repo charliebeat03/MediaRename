@@ -1099,6 +1099,7 @@ def test_execute_permission_denied_reading_source_preserves_original(tmp_path, m
 
     monkeypatch.setattr(Path, 'open', deny_source_read)
     moved, errors = organizer.execute(plan)
+    monkeypatch.setattr(Path, 'open', original_open)
 
     assert moved == 0 and errors
     assert source.is_file() and source.read_bytes() == b'video-fixture'
