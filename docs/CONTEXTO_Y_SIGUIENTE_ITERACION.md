@@ -73,3 +73,13 @@
 - Pruebas nuevas: modificación de contenido con tamaño idéntico durante la copia; sustitución del origen durante la copia; symlink colgante en el destino. La sustitución del origen conserva el archivo nuevo y deja la copia previa en destino para revisión.
 - Esta iteración aún no se considera validada hasta que pasen CI Windows/Linux y build portable sobre el SHA exacto de la PR.
 - Siguiente: revisar rutas padre con symlinks, carrera al cancelar hard-link, fallos de permisos y recuperación de destinos parciales.
+
+
+## Seguimiento de PR #19: validación inicial fallida y corrección
+- PR: https://github.com/charliebeat03/MediaRename/pull/19
+- SHA que se validó inicialmente: `f09bd05c3920b051e6c90953c757e93e01623a25`.
+- CI inicial: fallaron las pruebas Linux y Windows; el empaquetado portable quedó omitido por dependencia de los tests.
+- Diagnóstico confirmado en los logs: el helper de pruebas `_force_cross_volume_stats` altera `Path.stat()` para simular volúmenes. En Python, `Path.lstat()` también termina usando el método parcheado en esta versión, por lo que comparar su `st_dev` con `os.fstat()` generaba una falsa detección de sustitución antes de copiar. Esto también impedía alcanzar la lógica de cancelación y hacía fallar cuatro pruebas Linux y tres Windows.
+- Corrección aplicada en la rama: usar `os.lstat(os.fspath(path))` para obtener metadatos reales del sistema de archivos y no la simulación de `Path.stat()`; en cancelación del hard-link, comprobar identidad del destino antes de eliminarlo.
+- No fusionar PR #19 ni generar RC4.8 hasta que Windows, Linux y build portable pasen sobre el mismo SHA final.
+- Próxima acción: revisar el nuevo CI; si pasa, continuar auditoría de symlinks en componentes padre, permisos y carreras de restauración. Si falla, descargar logs, corregir y documentar el siguiente intento.
