@@ -5,7 +5,7 @@ cd /d "%~dp0"
 title MediaRename - Crear version portable
 
 echo ============================================================
-echo  MediaRename 1.0.0 RC4.2 - Compilador para Windows x64
+echo  MediaRename 1.0.0 RC4.7 - Compilador para Windows x64
 echo ============================================================
 echo.
 echo Este proceso instala las herramientas de compilacion en .venv-build,
