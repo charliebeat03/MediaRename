@@ -146,6 +146,20 @@ class Organizer:
         return False
 
     @staticmethod
+    def _paths_require_review(source: Path, destination: Path) -> bool:
+        """Clasifica conservadoramente estados de ruta tras un fallo físico.
+
+        Solo se considera un fallo ordinario cuando el origen sigue siendo un
+        archivo regular y el destino continúa completamente libre. Cualquier
+        objeto inesperado, ambas rutas ocupadas o ambas ausentes requiere revisión.
+        """
+        source_present = Organizer._path_exists(source)
+        destination_present = Organizer._path_exists(destination)
+        source_regular = source_present and not source.is_symlink() and source.is_file()
+        destination_regular = destination_present and not destination.is_symlink() and destination.is_file()
+        return not (source_regular and not destination_present)
+
+    @staticmethod
     def _move_without_overwrite(source: Path, destination: Path, cancel_event=None, copy_progress_callback=None) -> None:
         """Mueve sin sobrescribir y conserva el original si cambia durante una copia."""
         if cancel_event is not None and cancel_event.is_set():
@@ -463,10 +477,13 @@ class Organizer:
                         'se recuperará desde el historial al volver a abrir MediaRename.'
                     )
                 else:
-                    both_exist = source.exists() and destination.exists()
-                    status = 'needs_review' if both_exist else 'failed'
+                    needs_review = Organizer._paths_require_review(source, destination)
+                    status = 'needs_review' if needs_review else 'failed'
                     self.database.fail_file_operation(operation_id, str(exc), status=status)
-                    failures.append(f'{source}: {exc}' + (' (existen ambas rutas; requiere revisión)' if both_exist else ''))
+                    failures.append(
+                        f'{source}: {exc}' +
+                        (' (estado de rutas ambiguo o inseguro; requiere revisión manual)' if needs_review else '')
+                    )
             if progress_callback:
                 progress_callback(index, len(plan))
         return moved, failures
@@ -509,9 +526,14 @@ class Organizer:
                     'El archivo ya volvió a su ubicación original, pero falta sincronizar el historial. '
                     'MediaRename lo reconciliará al iniciar de nuevo.'
                 )
-            both_exist = source.exists() and destination.exists()
-            self.database.fail_reversal(operation_id_new, str(exc), status='needs_review' if both_exist else 'failed')
-            return False, str(exc) + (' Ambas rutas existen; requiere revisión manual.' if both_exist else '')
+            needs_review = Organizer._paths_require_review(source, destination)
+            self.database.fail_reversal(
+                operation_id_new, str(exc), status='needs_review' if needs_review else 'failed'
+            )
+            return False, str(exc) + (
+                ' El estado de las rutas es ambiguo o inseguro; requiere revisión manual.'
+                if needs_review else ''
+            )
 
     def recover_interrupted(self) -> list[str]:
         """Reconcilia operaciones running según presencia real de ambos caminos."""
