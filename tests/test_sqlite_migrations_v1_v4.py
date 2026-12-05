@@ -334,6 +334,9 @@ def test_v1_to_v4_snapshots_upgrade_to_v6_without_losing_user_data(
             )
         }
         assert {
+            "ix_media_scan_job",
+            "ix_identification_status",
+            "ix_alias_normalized",
             "ix_expected_collection_season",
             "ix_missing_collection_season",
             "ix_file_operations_status",
@@ -366,6 +369,10 @@ def test_legacy_csharp_v2_rows_survive_v3_and_v4_migrations(tmp_path):
         .replace("season_number INTEGER NOT NULL CHECK(season_number >= 0)", "season_number INTEGER NOT NULL")
         .replace("    UNIQUE(collection_id, season_number)\n", "")
         .replace("status TEXT NOT NULL DEFAULT 'scanned'", "status TEXT NOT NULL DEFAULT 'pending'")
+        .replace(
+            "media_file_id INTEGER NOT NULL REFERENCES media_files(id) ON DELETE CASCADE",
+            "media_file_id INTEGER NOT NULL REFERENCES media_files(id)",
+        )
     )
     conn.executescript(legacy_schema)
     conn.executescript("""
@@ -450,4 +457,10 @@ def test_legacy_csharp_v2_rows_survive_v3_and_v4_migrations(tmp_path):
         assert upgraded.execute("SELECT COUNT(*) FROM aliases").fetchone()[0] == 0
         assert upgraded.execute("SELECT COUNT(*) FROM learned_rules").fetchone()[0] == 0
         assert upgraded.execute("SELECT COUNT(*) FROM identification_results").fetchone()[0] == 0
+
+    Database(path)
+    with db.connect() as reopened:
+        assert reopened.execute("SELECT COUNT(*) FROM media_files").fetchone()[0] == 1
+        assert reopened.execute("SELECT COUNT(*) FROM operation_history").fetchone()[0] == 1
+        assert reopened.execute("SELECT COUNT(*) FROM scan_job_warnings").fetchone()[0] == 1
 
