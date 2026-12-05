@@ -372,9 +372,22 @@ class Organizer:
         for operation in self.database.running_file_operations():
             source = Path(operation['source_path'])
             destination = Path(operation['destination_path'])
-            source_exists = source.is_file()
-            destination_exists = destination.is_file()
-            if source_exists and not destination_exists:
+            # Una ruta ocupada por un enlace simbólico, directorio u otro
+            # objeto no regular no demuestra que el vídeo esté en ese lugar.
+            # Se deriva a revisión sin seguir enlaces ni tocar sus destinos.
+            source_present = source.exists() or source.is_symlink()
+            destination_present = destination.exists() or destination.is_symlink()
+            source_exists = source.is_file() and not source.is_symlink()
+            destination_exists = destination.is_file() and not destination.is_symlink()
+            unsafe_path = (
+                (source_present and not source_exists)
+                or (destination_present and not destination_exists)
+            )
+            if unsafe_path:
+                detail = 'Una de las rutas contiene un enlace simbólico o un objeto que no es un archivo regular. Requiere revisión manual.'
+                self.database.reconcile_operation(operation['id'], 'needs_review', detail)
+                messages.append(f"#{operation['id']}: ruta no regular o enlace simbólico; no se modificó ningún archivo.")
+            elif source_exists and not destination_exists:
                 detail = 'Recuperación: el origen existe y el destino no; el movimiento no llegó a completarse.'
                 self.database.reconcile_operation(operation['id'], 'failed', detail)
                 messages.append(f"#{operation['id']}: operación no ejecutada; origen conservado.")
