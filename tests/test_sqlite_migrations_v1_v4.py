@@ -147,7 +147,14 @@ CREATE INDEX ix_alias_normalized ON aliases(normalized_alias);
 def _create_snapshot(path, version):
     conn = sqlite3.connect(path)
     conn.execute("PRAGMA foreign_keys=ON")
-    conn.executescript(_BASE_SCHEMA)
+    # context_signature se introdujo en v4. Los snapshots v1-v3 no deben
+    # heredarla desde el esquema actual, pues eso omitiría el ALTER TABLE real.
+    historical_base_schema = _BASE_SCHEMA
+    if version < 4:
+        historical_base_schema = historical_base_schema.replace(
+            "    context_signature TEXT NOT NULL DEFAULT '',\n", ""
+        )
+    conn.executescript(historical_base_schema)
     conn.executescript("""
         CREATE INDEX ix_media_collection ON media_files(collection_id);
         CREATE INDEX ix_media_season_episode ON media_files(season_id, episode_number);
@@ -252,6 +259,12 @@ def _create_snapshot(path, version):
         "INSERT INTO missing_episodes(collection_id, season_number, episode_number) "
         "VALUES(1, 1, 8)"
     )
+    # Comprueba que el snapshot representa la estructura de su versión,
+    # no solo que lleva el número histórico en user_version.
+    media_columns = {
+        row[1] for row in conn.execute("PRAGMA table_info(media_files)")
+    }
+    assert ("context_signature" in media_columns) is (version >= 4)
     conn.execute(f"PRAGMA user_version={version}")
     conn.commit()
     conn.close()
