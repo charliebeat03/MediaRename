@@ -685,3 +685,35 @@ def test_recovery_of_interrupted_reversal_marks_media_as_restored(tmp_path):
         media = conn.execute('SELECT current_path,status FROM media_files').fetchone()
     assert media['current_path'] == str(source)
     assert media['status'] == 'restored'
+
+
+
+def test_recovery_never_follows_symlink_paths(tmp_path):
+    import pytest
+
+    for symlink_location in ('source', 'destination'):
+        case = tmp_path / symlink_location
+        case.mkdir()
+        db = Database(case / 'db.sqlite')
+        source = case / 'input.mp4'
+        destination = case / 'dest' / 'input.mp4'
+        destination.parent.mkdir()
+        job = db.start_scan(str(case), str(destination.parent))
+        media_path = case / 'seed.mp4'
+        media_path.write_bytes(b'media')
+        video = VideoFile(str(media_path), media_path.name, '.mp4', media_path.stat().st_size, '2026-01-01T00:00:00+00:00')
+        db.store_scan(job, [video], [])
+        db.finish_scan(job, 1, 'completed')
+
+        target = case / 'external-target.mp4'
+        target.write_bytes(b'untouched target')
+        link_path = source if symlink_location == 'source' else destination
+        link_path.symlink_to(target)
+        operation_id = _running_operation(db, 1, source, destination)
+
+        messages = Organizer(db).recover_interrupted()
+        operation = db.get_file_operation(operation_id)
+        assert operation['status'] == 'needs_review'
+        assert link_path.is_symlink()
+        assert target.read_bytes() == b'untouched target'
+        assert messages and 'enlace simbólico' in messages[0]
