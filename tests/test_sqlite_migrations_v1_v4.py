@@ -233,31 +233,30 @@ def _create_snapshot(path, version):
         conn.execute(
             "INSERT INTO scan_job_warnings(scan_job_id, message) VALUES(1, 'Aviso histórico')"
         )
-    if version >= 3:
-        conn.execute(
-            "INSERT INTO aliases(collection_id, alias, normalized_alias) "
-            "VALUES(1, 'SH', 'sh')"
-        )
-        conn.execute(
-            """INSERT INTO learned_rules(
-                scope, collection_id, rule_type, rule_value
-            ) VALUES('collection', 1, 'filename_pattern', '{"title":"Serie Histórica"}')"""
-        )
-        conn.execute(
-            """INSERT INTO identification_results(
-                media_file_id, title_candidate, season_number, episode_number,
-                collection_type, matched_pattern, confidence, status, reasons
-            ) VALUES(1, 'Serie Histórica', 1, 7, 'series', 'SxxExx', 98,
-                     'confirmed', 'Marcadores explícitos')"""
-        )
-        conn.execute(
-            "INSERT INTO expected_episodes(collection_id, season_number, expected_total) "
-            "VALUES(1, 1, 10)"
-        )
-        conn.execute(
-            "INSERT INTO missing_episodes(collection_id, season_number, episode_number) "
-            "VALUES(1, 1, 8)"
-        )
+    conn.execute(
+        "INSERT INTO aliases(collection_id, alias, normalized_alias) "
+        "VALUES(1, 'SH', 'sh')"
+    )
+    conn.execute(
+        """INSERT INTO learned_rules(
+            scope, collection_id, rule_type, rule_value
+        ) VALUES('collection', 1, 'filename_pattern', '{"title":"Serie Histórica"}')"""
+    )
+    conn.execute(
+        """INSERT INTO identification_results(
+            media_file_id, title_candidate, season_number, episode_number,
+            collection_type, matched_pattern, confidence, status, reasons
+        ) VALUES(1, 'Serie Histórica', 1, 7, 'series', 'SxxExx', 98,
+                 'confirmed', 'Marcadores explícitos')"""
+    )
+    conn.execute(
+        "INSERT INTO expected_episodes(collection_id, season_number, expected_total) "
+        "VALUES(1, 1, 10)"
+    )
+    conn.execute(
+        "INSERT INTO missing_episodes(collection_id, season_number, episode_number) "
+        "VALUES(1, 1, 8)"
+    )
     conn.execute(f"PRAGMA user_version={version}")
     conn.commit()
     conn.close()
@@ -355,3 +354,90 @@ def test_v1_to_v4_snapshots_upgrade_to_v6_without_losing_user_data(
         assert conn.execute("SELECT COUNT(*) FROM operation_history").fetchone()[0] == 1
         assert conn.execute("SELECT COUNT(*) FROM aliases").fetchone()[0] == 1
         assert conn.execute("SELECT COUNT(*) FROM learned_rules").fetchone()[0] == 1
+
+
+def test_legacy_csharp_v2_rows_survive_v3_and_v4_migrations(tmp_path):
+    """La forma C# v0.1/v0.2 carece de tablas v3 y context_signature."""
+    path = tmp_path / "legacy-csharp-v2.sqlite"
+    conn = sqlite3.connect(path)
+    legacy_schema = _BASE_SCHEMA.replace(
+        "    context_signature TEXT NOT NULL DEFAULT '',\n", ""
+    )
+    conn.executescript(legacy_schema)
+    conn.executescript("""
+        CREATE TABLE scan_job_warnings(
+            id INTEGER PRIMARY KEY,
+            scan_job_id INTEGER NOT NULL REFERENCES scan_jobs(id),
+            message TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+    """)
+    conn.execute(
+        "INSERT INTO app_settings(setting_key, setting_value) VALUES('last_input_directory', 'E:/Archivo')"
+    )
+    conn.execute(
+        "INSERT INTO scan_jobs(id, source_path, destination_path, status) "
+        "VALUES(1, 'E:/Entrada', 'E:/Biblioteca', 'completed')"
+    )
+    conn.execute(
+        "INSERT INTO collections(id, title, normalized_title, collection_type) "
+        "VALUES(1, 'Colección Antigua', 'coleccion antigua', 'series')"
+    )
+    conn.execute(
+        "INSERT INTO seasons(id, collection_id, season_number) VALUES(1, 1, 1)"
+    )
+    conn.execute(
+        """INSERT INTO media_files(
+            id, scan_job_id, original_path, current_path, original_name,
+            extension, file_size, modified_utc, collection_id, season_id,
+            episode_number, status
+        ) VALUES(1, 1, 'E:/Entrada/Antigua S01E02.mkv',
+                 'E:/Biblioteca/Antigua/02.mkv', 'Antigua S01E02.mkv',
+                 '.mkv', 4096, '2025-05-06T07:08:09Z', 1, 1, 2, 'organized')"""
+    )
+    conn.execute(
+        "INSERT INTO review_items(id, media_file_id, reason, status, resolution) "
+        "VALUES(1, 1, 'Revisión antigua', 'resolved', 'Confirmada')"
+    )
+    conn.execute(
+        "INSERT INTO file_operations(id, media_file_id, operation_type, source_path, destination_path, status) "
+        "VALUES(1, 1, 'move', 'E:/Entrada/Antigua S01E02.mkv', "
+        "'E:/Biblioteca/Antigua/02.mkv', 'completed')"
+    )
+    conn.execute(
+        "INSERT INTO operation_history(id, operation_id, event_type, details) "
+        "VALUES(1, 1, 'completed', 'Registro previo a migración')"
+    )
+    conn.execute("PRAGMA user_version=2")
+    conn.commit()
+    conn.close()
+
+    db = Database(path)
+    with db.connect() as upgraded:
+        assert upgraded.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert upgraded.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        assert upgraded.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert upgraded.execute(
+            "SELECT setting_value FROM app_settings WHERE setting_key='last_input_directory'"
+        ).fetchone()[0] == "E:/Archivo"
+        assert tuple(upgraded.execute(
+            "SELECT original_path, current_path, file_size, status FROM media_files WHERE id=1"
+        ).fetchone()) == (
+            "E:/Entrada/Antigua S01E02.mkv",
+            "E:/Biblioteca/Antigua/02.mkv",
+            4096,
+            "organized",
+        )
+        assert tuple(upgraded.execute(
+            "SELECT reason, status, resolution FROM review_items WHERE id=1"
+        ).fetchone()) == ("Revisión antigua", "resolved", "Confirmada")
+        assert upgraded.execute(
+            "SELECT details FROM operation_history WHERE id=1"
+        ).fetchone()[0] == "Registro previo a migración"
+        assert upgraded.execute(
+            "SELECT context_signature FROM media_files WHERE id=1"
+        ).fetchone()[0] == ""
+        assert upgraded.execute("SELECT COUNT(*) FROM aliases").fetchone()[0] == 0
+        assert upgraded.execute("SELECT COUNT(*) FROM learned_rules").fetchone()[0] == 0
+        assert upgraded.execute("SELECT COUNT(*) FROM identification_results").fetchone()[0] == 0
+
