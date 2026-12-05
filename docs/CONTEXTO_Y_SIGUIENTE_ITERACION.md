@@ -639,3 +639,15 @@
 3. Revisar que README, CHANGELOG, `pyproject.toml`, workflow y BAT reflejen RC4.8 y que el tag/release no exista previamente.
 4. Solo tras la verificación final, crear GitHub Release RC4.8 con el ZIP validado y notas que declaren las limitaciones de pruebas manuales.
 5. Actualizar este documento con el SHA integrado, CI post-merge, hash del ZIP final y URL de la release. Mantener intactos los datos locales de los usuarios.
+
+
+## Verificación post-merge RC4.8 completada
+- Commit integrado de `main`: `fdfda9a5497c970580d982f9e66d26c4a9ba4893`.
+- CI post-merge: ejecución `47577022200`. Windows suite: success; Ubuntu/Linux suite: success; build portable Windows x64: success. Los tres jobs terminaron sobre el commit integrado.
+- Artefacto oficial candidato descargado desde esa ejecución: `MediaRename-Windows-x64`, ID `15956741712`, tamaño 40,956,921 bytes; digest de GitHub Actions `sha256:725da3ee8d674d5da2b5b1995a2b8e026c5ae573163ff5bff55a74d82d344330`.
+- Inspección local del ZIP: SHA-256 calculado coincide con el digest anterior; 176 entradas; `zipfile.testzip()` devuelve `None`; incluye `MediaRename/Media Rename.exe` de 1,943,070 bytes y `MediaRename/_internal/`; cabecera PE válida, máquina `0x8664` (AMD64/x86-64).
+- Este artefacto procede de `main` en el commit integrado, por lo que es el paquete candidato correcto para RC4.8. No sustituye una prueba manual de ejecución en un Windows físico.
+- Consulta de GitHub Releases: colección vacía en el momento de la comprobación. El conector GitHub disponible en esta sesión permite consultar releases, pero no expone una acción de escritura para crear una release ni subir assets. Por tanto, **RC4.8 aún no está publicada** y no se ha creado un tag artificial ni se ha afirmado una publicación inexistente.
+- Próximo paso de publicación: crear en GitHub la release/tag `v1.0.0rc4.post8` (o mantener la convención de tags existente si se define otra) y adjuntar el ZIP validado `MediaRename-RC4.8-Windows-x64.zip`. Notas: suites automatizadas Windows y Ubuntu/Linux aprobadas; portable Windows x64 construido; no se probaron bibliotecas reales de vídeos ni monitores físicos/DPI; las pruebas UI son automatizadas/offscreen; fixtures SQLite sintéticos, sin tocar bases personales; las protecciones de filesystem reducen riesgos pero no eliminan por completo carreras TOCTOU hostiles.
+- Hash final del ZIP: `725da3ee8d674d5da2b5b1995a2b8e026c5ae573163ff5bff55a74d82d344330`.
+- RC4.7 continúa siendo la última release oficial hasta que la publicación RC4.8 se complete y se verifique su URL y asset.
