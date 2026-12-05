@@ -299,3 +299,23 @@
 
 - CI actualizada de PR #26 sobre SHA `5615c5e9787c6a7c0d692012a1a93968076a42e0`, ejecución `47533570760`: Linux aprobó; Windows está ejecutando la suite. La PR sigue abierta y falta también build portable.
 - CI push de main tras integrar PR #25, ejecución `47533484764`: pruebas Windows/Linux aprobadas; build portable Windows x64 en curso. La ejecución push anterior tras PR #23 que falló en Windows fue seguida por otra ejecución push sobre main que sí pasó, lo que confirma que el escenario tenía un componente dependiente del comportamiento de sharing/FS. PR #26 estabiliza esa prueba sin alterar producción.
+
+
+## Iteración completada: PR #27, estabilización de prueba de copia concurrente
+- PR: https://github.com/charliebeat03/MediaRename/pull/27
+- Rama: `test/windows-cross-volume-locking-main-sync`, creada directamente desde el `main` actualizado para evitar integrar una rama divergida.
+- Cambio exclusivo de pruebas en `tests/test_organizer.py`: el test registra si el sistema de archivos permite la modificación concurrente del origen o la bloquea. En ambos casos exige que la operación falle de forma segura, conserve el original y limpie la copia parcial; si la mutación se permite, verifica los bytes modificados; si se bloquea, verifica los bytes originales.
+- SHA exacto validado: `57296cbe508e9c59faad91be3fa7311454493897`.
+- CI ejecución `47561514819`: Windows, Ubuntu/Linux y build portable Windows x64 completados correctamente sobre el mismo SHA.
+- PR #27 fusionada con squash en `fa292a65b839fe67547a9a64676fdf049d585a58`.
+- No hubo cambios en código de producción ni en datos locales. La PR #26 queda como antecedente validado, pero la corrección integrada y validada sobre la base actual es la PR #27.
+- No se publica RC4.8; RC4.7 continúa siendo la última versión oficial.
+
+## Siguiente iteración: auditoría profunda de recuperación interrumpida
+1. Ampliar pruebas de `recover_interrupted()` para estados origen/destino: ambos presentes, ambos ausentes, symlink colgante, directorio y archivo no regular, error de permisos al consultar rutas, y sustitución de padre entre estados observados.
+2. Verificar para cada escenario bytes y existencia de ambos objetos, estado de operación, `media_files.current_path`, historial y que nunca se borre ni sobrescriba un objeto ajeno.
+3. Revisar específicamente si la clasificación de ruta puede seguir enlaces simbólicos en las comprobaciones `is_file()` y `is_symlink()`; endurecer solo si una prueba demuestra un camino inseguro.
+4. Mantener pruebas sintéticas aisladas de la base personal; no calcular hashes ni cambiar el formato de almacenamiento.
+5. Abrir PR pequeña y exigir Windows, Linux y build portable sobre el SHA exacto antes de integrar.
+6. Tras cerrar esta auditoría, revisar manualmente la experiencia de diálogos en hardware si se dispone de un monitor de baja resolución/DPI; las pruebas offscreen no sustituyen esa comprobación.
+7. RC4.8 sigue bloqueada hasta cerrar hallazgos críticos y validar el ZIP portable generado desde el SHA final integrado.
