@@ -98,40 +98,45 @@ def build_pattern(filename: str, title: str, collection_type: str,
 
 
 def apply_pattern(filename: str, patterns: list[dict]) -> dict | None:
-    """Aplica solo huellas exactas y unívocas al nombre de otro archivo."""
-    tokens = _tokens(filename)
-    signature_tokens = []
-    numbers = []
-    for token in tokens:
-        folded = _fold(token)
-        if folded in _NOISE:
+    """Aplica huellas exactas ignorando el título que cambia entre colecciones."""
+    candidates = []
+    for item in patterns:
+        title_words = [word for word in re.findall(r"[^\W\d_]+", _fold(item.get("title", "")), re.UNICODE)
+                       if word]
+        remaining_title = list(title_words)
+        signature_tokens = []
+        numbers = []
+        for token in _tokens(filename):
+            folded = _fold(token)
+            if folded in _NOISE:
+                continue
+            if folded.isalpha() and folded in remaining_title:
+                remaining_title.remove(folded)
+                continue
+            if token.isdigit():
+                signature_tokens.append("#")
+                numbers.append(int(token))
+            else:
+                signature_tokens.append(folded)
+        signature = " ".join(signature_tokens)
+        if remaining_title:
             continue
-        if token.isdigit():
-            signature_tokens.append("#")
-            numbers.append(int(token))
-        else:
-            signature_tokens.append(folded)
+        if item.get("signature") == signature and int(item.get("number_count", -1)) == len(numbers):
+            candidates.append((item, numbers))
 
-    signature = " ".join(signature_tokens)
-    candidates = [
-        item for item in patterns
-        if item.get("signature") == signature
-        and int(item.get("number_count", -1)) == len(numbers)
-    ]
     if not candidates:
         return None
-
     mappings = {
         (item.get("collection_type"), item.get("episode_index"), item.get("season_index"),
          item.get("title"), item.get("season"))
-        for item in candidates
+        for item, _ in candidates
     }
-    # No usar una huella global si distintos ejemplos le asignan significados
-    # incompatibles a los mismos números.
+    # Si la misma huella tiene asignaciones distintas, no se aplica.
     if len(mappings) != 1:
         return None
 
     kind, episode_index, season_index, title, known_season = next(iter(mappings))
+    numbers = candidates[0][1]
     try:
         episode = numbers[int(episode_index)]
         season = numbers[int(season_index)] if season_index is not None else None
@@ -146,7 +151,7 @@ def apply_pattern(filename: str, patterns: list[dict]) -> dict | None:
         "episode": episode,
         "pattern": "learned_pattern",
         "confidence": 94,
-        "signature": signature,
+        "signature": candidates[0][0]["signature"],
     }
 
 
