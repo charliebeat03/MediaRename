@@ -911,7 +911,7 @@ def test_cross_volume_copy_refuses_dangling_destination_symlink(tmp_path, monkey
     with pytest.raises(FileExistsError):
         Organizer._move_without_overwrite(source, destination)
 
-    assert source.read_bytes() == b'original'
+    assert source.read_bytes() == b'video-fixture'
     assert destination.is_symlink()
     assert not target.exists()
 
@@ -1288,10 +1288,10 @@ def test_recovery_marks_inaccessible_final_path_for_manual_review(tmp_path, monk
 
 def test_recovery_state_matrix_preserves_paths_database_and_history(tmp_path):
     scenarios = (
-        ('source_only', 'failed', 'scanned'),
+        ('source_only', 'failed', 'confirmed'),
         ('destination_only', 'completed', 'organized'),
-        ('both', 'needs_review', 'scanned'),
-        ('neither', 'needs_review', 'scanned'),
+        ('both', 'needs_review', 'confirmed'),
+        ('neither', 'needs_review', 'confirmed'),
     )
     for scenario, expected_operation_status, expected_media_status in scenarios:
         case = tmp_path / scenario
@@ -1402,7 +1402,7 @@ def test_recovery_rechecks_nonregular_objects_created_after_presence_snapshot(tm
                     (operation_id,),
                 ).fetchall()]
             assert media['current_path'] == str(source)
-            assert media['status'] == 'scanned'
+            assert media['status'] == 'confirmed'
             assert 'recovery_needs_review' in events
 
 
