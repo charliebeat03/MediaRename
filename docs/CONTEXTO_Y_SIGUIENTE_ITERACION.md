@@ -173,3 +173,14 @@
 5. Añadir pruebas de regresión que detecten pérdida de datos y documentar cualquier versión histórica que no pueda soportarse con evidencia.
 6. Abrir PR pequeña; no fusionar hasta CI Windows/Linux y build portable pasen sobre el SHA exacto.
 7. Después continuar con permisos/errores de filesystem y validación DPI. RC4.8 sigue bloqueada hasta cerrar hallazgos críticos y verificar el artefacto final integrado.
+
+
+## Seguimiento de auditoría de migraciones SQLite: PR #23 abierta
+- PR: https://github.com/charliebeat03/MediaRename/pull/23
+- Rama: `test/sqlite-migrations-v1-v4-preservation`.
+- Añadida prueba parametrizada para snapshots sintéticos v1, v2, v3 y v4. Los fixtures se construyen con las DDL de migración documentadas y la forma antigua C# conocida; no son copias binarias de instalaciones reales.
+- Verificaciones: conservación de preferencias, colecciones, temporadas, rutas y metadatos de medios, revisiones, operaciones, historial, avisos, alias, reglas aprendidas, identificaciones y episodios esperados/faltantes según la versión; integridad SQLite, claves foráneas, índices v5/v6, columna `context_signature` y segunda apertura sin duplicados.
+- No hay cambios de producción ni acceso a la base de datos personal.
+- SHA actual de la PR: `a819402ff1c948b4374afbf53f75106cabf29e0d`.
+- CI ejecución `47531462466`: en curso; Windows iniciando y Ubuntu en cola. No fusionar hasta que Windows, Linux y build portable pasen sobre el mismo SHA.
+- Tras CI, revisar cualquier fallo y ampliar el fixture si revela una diferencia real del esquema. Mantener explícito que fixtures sintéticos no prueban una base binaria histórica no disponible.
