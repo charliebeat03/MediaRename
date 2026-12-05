@@ -976,3 +976,36 @@ def test_reverse_collision_with_directory_marks_needs_review(tmp_path, monkeypat
     assert reversal['status'] == 'needs_review'
     assert organized.is_file() and organized.read_bytes() == b'video-fixture'
     assert source.is_dir()
+
+
+
+def test_recovery_does_not_claim_unrelated_destination_with_different_size(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    source = tmp_path / 'input.mp4'
+    source.write_bytes(b'original-media')
+    destination = tmp_path / 'dest' / 'input.mp4'
+    destination.parent.mkdir()
+    job = db.start_scan(str(tmp_path), str(destination.parent))
+    video = VideoFile(str(source), source.name, '.mp4', source.stat().st_size, '2026-01-01T00:00:00+00:00')
+    db.store_scan(job, [video], [])
+    db.finish_scan(job, 1, 'completed')
+    operation_id = _running_operation(db, 1, source, destination)
+
+    # Simula que el origen desapareció y otro archivo ocupó el destino
+    # antes de que la aplicación pudiera reconciliar el movimiento.
+    source.unlink()
+    destination.write_bytes(b'unrelated-replacement-with-different-size')
+    original_destination = destination.read_bytes()
+
+    messages = Organizer(db).recover_interrupted()
+    operation = db.get_file_operation(operation_id)
+
+    assert operation['status'] == 'needs_review'
+    assert 'tamaño' in operation['error_message']
+    assert messages and 'tamaño del destino no coincide' in messages[0]
+    assert destination.read_bytes() == original_destination
+    assert not source.exists()
+    with db.connect() as conn:
+        media = conn.execute('SELECT current_path,status FROM media_files WHERE id=1').fetchone()
+    assert media['current_path'] == str(source)
+    assert media['status'] == 'scanned'
