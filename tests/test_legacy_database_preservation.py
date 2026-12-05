@@ -10,9 +10,7 @@ def test_rc45_database_upgrade_to_v6_preserves_user_data(tmp_path):
     db.save_setting("last_input_directory", "D:/Series/Entrada")
     db.save_setting("disabled_learned_pattern_ids", "[17]")
 
-    collection_id = db.save_confirmed_alias(
-        "Serie Histórica", "series", "SH"
-    )
+    collection_id = db.save_confirmed_alias("Serie Histórica", "series", "SH")
     job_id = db.start_scan("D:/Entrada", "D:/Biblioteca")
     with db.connect() as conn:
         media = conn.execute(
@@ -45,7 +43,7 @@ def test_rc45_database_upgrade_to_v6_preserves_user_data(tmp_path):
                 "learned_pattern", 96, "confirmed", "Regla aprendida",
             ),
         )
-        review = conn.execute(
+        conn.execute(
             """INSERT INTO review_items(media_file_id, reason, description, status, resolution)
             VALUES(?,?,?,?,?)""",
             (media_id, "Confirmación manual", "Revisado por el usuario",
@@ -91,10 +89,10 @@ def test_rc45_database_upgrade_to_v6_preserves_user_data(tmp_path):
             "SELECT COUNT(*) FROM identification_results WHERE media_file_id=?",
             (media_id,),
         ).fetchone()[0] == 1
-        assert conn.execute(
+        assert tuple(conn.execute(
             "SELECT status, resolution FROM review_items WHERE media_file_id=?",
             (media_id,),
-        ).fetchone() == ("resolved", "Colección confirmada")
+        ).fetchone()) == ("resolved", "Colección confirmada")
         assert conn.execute(
             "SELECT COUNT(*) FROM learned_rules WHERE collection_id=?",
             (collection_id,),
