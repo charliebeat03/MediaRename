@@ -61,7 +61,8 @@ def build_pattern(filename: str, title: str, collection_type: str,
     # ligada accidentalmente a un nombre concreto y no generalizaría.
     if not numeric_values or len(numeric_values) > 4:
         return None
-    if remaining_title:
+    title_in_filename = not remaining_title
+    if remaining_title and _fold(context_title or "") != _fold(title):
         return None
 
     episode_positions = [i for i, value in enumerate(numeric_values) if value == episode]
