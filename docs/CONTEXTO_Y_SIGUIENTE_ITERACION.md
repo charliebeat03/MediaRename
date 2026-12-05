@@ -1,83 +1,53 @@
 # MediaRename: contexto de desarrollo y siguiente iteración
 
 ## Estado actual
-- Rama principal: `main`.
-- Versión publicada: **1.0.0-rc4.7**. RC4.8 todavía no se ha publicado.
-- PR #11 fusionada: versión, changelog y continuidad actualizados.
-- CI de PR #11 aprobado en Windows y Ubuntu; compilación portable Windows x64 aprobada.
-- Artefacto RC4.7 generado: `MediaRename-Windows-x64`, ZIP de aproximadamente 40 MB. SHA-256: `227e0db91d56b3ee893c23d599597e8b659cf20ea9aa8b6d2a97614e495adb2b`.
-- ZIP descargado y comprobado: integridad correcta, 176 entradas y ejecutable `MediaRename/Media Rename.exe` presente.
-- PR #12 fusionada: pruebas sintéticas de duplicados y separación por tipo. CI Windows/Ubuntu y compilación portable aprobados. Merge: `8bed6f4aa56ff04e7a51a6794a1c6e3bf59b6250`.
-- La base de datos local está en `%LOCALAPPDATA%\\MediaRename`. Nunca borrar, reinicializar ni reemplazar los datos del usuario durante una actualización.
+- Repositorio: `charliebeat03/MediaRename`; rama de producción: `main`.
+- Versión publicada más reciente: **1.0.0-rc4.7**. RC4.8 aún no se ha publicado.
+- Artefacto RC4.7 verificado: ZIP Windows x64 de aproximadamente 40 MB, 176 entradas, ejecutable `MediaRename/Media Rename.exe`; SHA-256 `227e0db91d56b3ee893c23d599597e8b659cf20ea9aa8b6d2a97614e495adb2b`.
+- Datos locales: `%LOCALAPPDATA%\\MediaRename`. Nunca borrar, reinicializar ni reemplazar la base SQLite del usuario al actualizar.
+- Plataforma objetivo: Windows 10 primero, Windows 11 compatible. El paquete portable se construye en GitHub Actions para evitar exigir herramientas pesadas en el equipo del usuario.
+- Política: mover originales; no calcular hashes; no mover archivos desconocidos/ambiguos; conservar correcciones aprendidas; revisión manual antes de organizar casos dudosos.
 
-## Funcionalidad consolidada
-- Reconocimiento de formatos de temporada/capítulo con marcadores como T, Temp, S, Su, Session, Season, E, Episode, Cap y Chapter, además de separadores y órdenes variables.
+## Funcionalidad y decisiones consolidadas
+- Identificación de series y novelas; estructura por serie/temporada y carpeta de novela.
+- Marcadores admitidos: T, Temp, S, Su, Session, Season, E, Episode, Cap y Chapter, con separadores y órdenes variables.
 - Ejemplos protegidos: `SUITS 04T7` = temporada 7, episodio 4; `Banshee T3 006` = temporada 3, episodio 6; `Banshee 3-005` = temporada 3, episodio 5.
-- Los calificadores Volumen/Vol., Volume, Tomo, Parte/Part, Libro/Book no se convierten por sí solos en capítulos ni temporadas y se excluyen del título extraído.
-- Títulos normalizados para no crear colecciones distintas por mayúsculas/minúsculas.
-- Reglas aprendidas mediante correcciones confirmadas, con administración para activar/desactivar reglas sin borrarlas.
-- Los archivos desconocidos, contradictorios o ambiguos permanecen en su ubicación original y en revisión.
-- Se conservan archivos que ya están organizados correctamente; los nombres no canónicos se vuelven a evaluar.
-- Detección de capítulos faltantes y exportación TXT.
-- Movimiento seguro, historial y reversión. No se realiza comprobación de duplicados mediante hash.
+- Volumen/Volume/Tomo/Parte/Part/Libro/Book no deben convertirse por sí solos en temporada o capítulo.
+- Números distractores, marcadores contradictorios y duplicados se prueban con fixtures sintéticos.
+- Se detectan huecos de capítulos y se exportan a TXT; los totales esperados se aplican por colección y temporada.
+- Historial de movimientos y reversión; la recuperación de reversiones completadas mantiene estado `restored`.
+- Los enlaces simbólicos y objetos no regulares durante recuperación quedan en `needs_review`, sin seguir ni alterar el objetivo externo.
 
-## PR #8: números distractores
-- Rama: `test/rc4.7-distractor-simulation`.
-- Matriz de 3.000 nombres sintéticos con seis títulos, formatos explícitos de temporada/capítulo y distractores como años, volúmenes, partes, discos, tomos, ediciones, resoluciones y códecs.
-- Comprueba marcadores explícitos, marcadores contradictorios y números sin marcador.
-- Estado: fusionada; CI Windows y Linux aprobado.
+## Iteraciones fusionadas
+- PR #8: simulación de 3.000 nombres con distractores; CI Windows/Linux aprobada.
+- PR #9: preservación de base SQLite sintética esquema v5 a v6; verifica datos, índices y segunda apertura. No demuestra compatibilidad con toda versión histórica ni sustituye pruebas con datos reales.
+- PR #10: seguridad de volúmenes y capítulos de novelas; reconoce `Chapter`; CI Windows/Linux y portable aprobadas.
+- PR #11: publicación RC4.7 y documentación; artefacto ZIP comprobado.
+- PR #12: pruebas de duplicados y separación serie/novela; fusionada en `8bed6f4aa56ff04e7a51a6794a1c6e3bf59b6250`.
+- PR #13: recuperación correcta de reversión interrumpida; fusionada en `2088065f5ac4636598b8f13b3598131553b23423`.
+- PR #15: recuperación segura ante symlinks y objetos no regulares. Fusionada el 2026-12-05 en `739c4d1f574ee87f13bc91d1d0c7fb9f108393ff`. CI del SHA `adf6ebfc199418dfab98dd7be2d5d0946a0e7f14`: Ubuntu, Windows y build portable Windows x64, todos correctos. Prueba sintética verifica symlink tanto en origen como destino y que el archivo externo queda intacto.
+- No existe PR #14 en el historial usado para esta secuencia; la numeración pasa de #13 a #15.
 
-## PR #9: preservación de bases de datos antiguas
-- Rama: `test/legacy-database-preservation`.
-- Base SQLite sintética equivalente a esquema versión 5, migrada a versión 6.
-- Verifica conservación de ajustes, colecciones, aliases, archivos, identificaciones, reglas aprendidas, revisiones, operaciones e historial; segunda apertura sin duplicaciones e índices recreados.
-- Estado: fusionada; CI Windows y Linux aprobado.
-- Alcance: no sustituye pruebas con la base real del usuario ni demuestra compatibilidad con todas las versiones históricas.
+## Iteración actual: PR #16, etiquetas de colecciones homónimas en informes
+- Rama: `fix/homonymous-missing-report-labels`.
+- Hallazgo confirmado al revisar el código: el informe de capítulos faltantes conserva IDs distintos para una serie y una novela con el mismo título, y la tabla de MissingEpisodesDialog muestra una columna Tipo; sin embargo, el TXT exportado y el resumen emergente de organización omitían el tipo. Dos colecciones homónimas podían aparecer como etiquetas indistinguibles.
+- Corrección propuesta en esta rama: anteponer `[Serie]` o `[Novela]` a cada grupo en TXT y en el resumen emergente. No cambia identificación, movimientos, rutas ni datos existentes.
+- Prueba sintética propuesta: serie y novela llamadas `Aurora`, ambas con capítulos faltantes, siguen siendo dos grupos y el TXT distingue `[Serie] Aurora - Temporada 1` de `[Novela] Aurora`.
+- También se debe comprobar que alias homónimos de distinto tipo permanecen asociados a sus IDs de colección y que el resolver de alias no los aplica ambiguamente antes de cerrar esta iteración.
+- Estado de CI y SHA de PR #16: pendiente de creación/validación; no fusionar hasta Windows, Ubuntu y build portable pasen sobre el SHA exacto.
 
-## PR #10: seguridad de volúmenes y capítulos de novelas
-- Rama: `test/novel-volume-safety`; fusionada en el commit `5d1fab70a97ffe8092b1b4905853f9834fd722df`.
-- Reconoce `Chapter` y elimina calificadores de volumen del título extraído.
-- CI Ubuntu, Windows y compilación portable aprobados.
-- La simulación usa nombres sintéticos, no archivos reales del usuario.
+## Siguiente trabajo después de PR #16
+1. Completar prueba de alias homónimo entre serie y novela: asociaciones independientes, colisión omitida del mapa automático y alias no ambiguos conservados.
+2. Ejecutar CI Windows/Linux y build portable de PR #16; revisar el SHA exacto y fusionar solo si todo pasa.
+3. Auditar operaciones de movimiento y reversión: destino creado concurrentemente, symlinks, directorios, permisos, cancelación, copia parcial entre volúmenes, cierre tras copiar y antes de borrar el original, cierre tras borrar el original y antes de actualizar SQLite, y conflictos al restaurar.
+4. Revisar migraciones de esquemas v1-v4, ya que la prueba existente cubre v5→v6 y no basta para afirmar compatibilidad con cualquier base antigua.
+5. Solo después de cerrar fallos críticos valorar RC4.8, generar ZIP portable nuevo, comprobar su integridad y SHA-256. No cambiar ni borrar la base de datos del usuario.
 
-## PR #11: publicación RC4.7
-- Rama: `release/rc4.7-novel-safety-docs`; fusionada.
-- Actualiza versión de aplicación y paquete a `1.0.0-rc4.7` / `1.0.0rc4.post7`.
-- CI Windows/Ubuntu y compilación portable aprobados.
-- Artefacto comprobado con ZIP íntegro y ejecutable esperado.
-
-## PR #12: duplicados y separación de tipos
-- Rama: `test/rc4.8-duplicate-collection-safety`; abierta, CI pendiente.
-- Pruebas añadidas:
-  1. Dos archivos de una serie con misma temporada/episodio deben ir a revisión.
-  2. Mismo episodio en temporadas distintas no es duplicado.
-  3. Serie y novela con mismo título/número no deben confundirse ni marcarse como duplicadas; deben persistir como colecciones separadas.
-  4. Dos archivos con el mismo capítulo de novela deben ir a revisión y mantener temporada nula.
-- Esta PR solo caracteriza el comportamiento actual con pruebas. No cambia todavía la lógica de producción.
-
-## PR #13: recuperación de reversiones interrumpidas
-- Rama: `fix/reversal-recovery-state`; fusionada en `2088065f5ac4636598b8f13b3598131553b23423`.
-- Corregido `reconcile_operation`: una reversión `move_back` recuperada como completada deja el registro de medios en estado `restored`, no `organized`.
-- Prueba sintética que reproduce el cierre después del movimiento físico de vuelta y antes de sincronizar SQLite.
-- CI Windows/Ubuntu y compilación portable Windows x64 aprobados en el commit validado `4fe06c26fe175470793c4901e5a1c5cd7a9b6481`.
-
-## PR #15: recuperación segura ante enlaces simbólicos
-- Rama: `fix/recovery-symlink-safety`; abierta, CI pendiente.
-- Hallazgo: `recover_interrupted` usaba `Path.is_file()`, que sigue enlaces simbólicos. Una ruta que apunta a un archivo externo podía confundirse con el archivo administrado.
-- Corrección: los enlaces simbólicos, directorios y objetos no regulares se consideran ambiguos y se envían a `needs_review`; la recuperación no sigue ni modifica el destino del enlace.
-- Prueba sintética para enlaces en la ruta de origen y en la de destino, verificando que el objetivo externo permanece intacto.
-- No se modifica la política de movimiento normal ni se publica una versión nueva.
-
-## Próximos trabajos
-1. Validar PR #15 en Windows/Linux y empaquetado portable; corregir diferencias de permisos de enlaces simbólicos sin debilitar la seguridad.
-2. Añadir pruebas de colecciones homónimas en historial, revisiones, alias, destinos y reporte de capítulos faltantes.
-3. Completar auditoría de movimientos: colisiones concurrentes, interrupciones durante copia, restauración, permisos y recuperación.
-4. Ampliar pruebas de migración desde esquemas anteriores a v5 si existe una ruta de migración reproducible.
-5. Tras cerrar las correcciones de seguridad, valorar publicación RC4.8 con artefacto nuevo y comprobación SHA-256.
-
-## Reglas permanentes de seguridad
+## Reglas permanentes de seguridad y continuidad
 - No mover por aproximación archivos desconocidos o ambiguos.
-- No inferir capítulo/temporada a partir de números sueltos ni calificadores de volumen.
-- No borrar ni reinicializar la base SQLite del usuario.
-- No afirmar que se probaron archivos reales cuando solo se usaron fixtures sintéticos.
-- No fusionar una PR hasta comprobar el SHA exacto y el éxito de CI Windows/Linux y, cuando corresponda, del empaquetado portable.
+- No inferir temporada/capítulo a partir de números sueltos ni calificadores de volumen.
+- No sobrescribir destinos existentes.
+- No borrar, reinicializar ni sustituir la base SQLite del usuario.
+- No afirmar pruebas con archivos reales si solo se usaron fixtures sintéticos.
+- Documentar en este archivo qué se completó, qué commit/PR lo contiene y qué sigue.
+- Nunca fusionar una PR hasta validar el SHA exacto en Windows/Linux y el empaquetado portable cuando el workflow lo incluya.
