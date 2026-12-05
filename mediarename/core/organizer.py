@@ -484,9 +484,33 @@ class Organizer:
                 physical_move_completed = True
                 self.database.complete_file_operation(operation_id, item.media_id, str(destination))
                 moved += 1
-            except MoveCancelled:
-                self.database.fail_file_operation(operation_id, 'Cancelado por el usuario; archivo original conservado cuando no se había completado el movimiento.', status='cancelled')
-                raise
+            except MoveCancelled as exc:
+                if physical_move_completed:
+                    # Una excepción con tipo MoveCancelled también puede proceder
+                    # de la sincronización SQLite posterior al movimiento físico.
+                    # En ese punto ya no es correcto etiquetar la operación como
+                    # cancelada: el archivo está en destino y debe reconciliarse.
+                    detail = (
+                        'El movimiento físico terminó, pero no se pudo sincronizar SQLite. '
+                        'La operación permanece pendiente para recuperación automática. '
+                        f'Detalle: {exc}'
+                    )
+                    try:
+                        self.database.mark_operation_sync_pending(operation_id, detail)
+                    except Exception:
+                        # El estado running persistido permite reconciliar al reiniciar.
+                        pass
+                    failures.append(
+                        f'{source}: el archivo se movió, pero falta sincronizar el registro; '
+                        'se recuperará desde el historial al volver a abrir MediaRename.'
+                    )
+                else:
+                    self.database.fail_file_operation(
+                        operation_id,
+                        'Cancelado por el usuario; archivo original conservado cuando no se había completado el movimiento.',
+                        status='cancelled',
+                    )
+                    raise
             except Exception as exc:
                 if physical_move_completed:
                     detail = (
