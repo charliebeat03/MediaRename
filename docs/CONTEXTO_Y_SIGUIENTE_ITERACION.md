@@ -445,3 +445,12 @@
 - Verificar que el README no prometa más de lo que la versión RC4.7 contiene.
 - Ejecutar CI Windows/Linux y empaquetado portable en el SHA exacto.
 - Después seguir con auditoría de migraciones, configuración portable y persistencia de datos.
+
+## Iteración en curso: PR #33, coherencia de metadatos RC4.7
+- PR: https://github.com/charliebeat03/MediaRename/pull/33
+- Rama: `audit/version-metadata-consistency`.
+- SHA actual de la PR: `de5111d22d116a78caad244c1788ad0740890e14`.
+- Cambios: README actualizado a RC4.7, novedades RC4.7 incorporadas y notas RC4.5 conservadas como históricas; nombre visible del workflow y rótulo del BAT alineados a RC4.7; prueba automática nueva que compara metadatos con la versión técnica de `pyproject.toml`.
+- Primera ejecución CI `47572731477` detectó un defecto en la expresión de la prueba, no en el producto: el CHANGELOG rotula la release como `RC4.7`, no como `1.0.0 RC4.7`. Se corrigió la aserción para coincidir con el formato real.
+- Reejecución CI `47572815410` sobre SHA intermedio `50e3c6709c9827eafca9ff4c7ea7daeb3b507c3b`; la última corrección generó SHA `de5111d22d116a78caad244c1788ad0740890e14` y debe validarse sobre este SHA final. No fusionar hasta verificar Windows/Linux y portable sobre el mismo SHA.
+- No cambia la versión de paquete, no publica RC4.8 ni altera código funcional.
