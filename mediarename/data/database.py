@@ -651,6 +651,19 @@ class Database:
             db.execute("INSERT INTO operation_history(operation_id,event_type,details) VALUES(?,?,?)",
                        (operation_id,status,error))
 
+    def mark_operation_sync_pending(self, operation_id: int, details: str):
+        """Registra un fallo de sincronización sin sacar la operación de recuperación."""
+        with self.connect() as db:
+            cursor = db.execute(
+                "UPDATE file_operations SET error_message=? WHERE id=? AND status='running'",
+                (details, operation_id),
+            )
+            if cursor.rowcount:
+                db.execute(
+                    "INSERT INTO operation_history(operation_id,event_type,details) VALUES(?,?,?)",
+                    (operation_id, 'sync_pending', details),
+                )
+
 
     def list_file_operations(self, limit: int = 500):
         with self.connect() as db:

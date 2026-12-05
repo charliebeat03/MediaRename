@@ -26,7 +26,6 @@
 - PR #12: pruebas de duplicados y separación serie/novela; fusionada en `8bed6f4aa56ff04e7a51a6794a1c6e3bf59b6250`.
 - PR #13: recuperación correcta de reversión interrumpida; fusionada en `2088065f5ac4636598b8f13b3598131553b23423`.
 - PR #15: recuperación segura ante symlinks y objetos no regulares. Fusionada el 2026-12-05 en `739c4d1f574ee87f13bc91d1d0c7fb9f108393ff`. CI del SHA `adf6ebfc199418dfab98dd7be2d5d0946a0e7f14`: Ubuntu, Windows y build portable Windows x64, todos correctos. Prueba sintética verifica symlink tanto en origen como destino y que el archivo externo queda intacto.
-- PR #15: recuperación segura ante symlinks; fusionada en `739c4d1f574ee87f13bc91d1d0c7fb9f108393ff`.
 - PR #16: etiquetas de colecciones homónimas en TXT y resumen emergente; pruebas de alias ambiguos; fusionada en `6538ebb3575f97f01b12ae5943a5fd7d5ba4f794`. CI Windows, Ubuntu y build portable Windows x64 aprobadas sobre el SHA final `95c367c3618080651911a45ddedc7b7af02d0ded`.
 - La numeración de PR salta de #13 a #15; no se registró una PR #14.
 
@@ -38,17 +37,23 @@
 - PR #16 fusionada con CI Windows/Linux y build portable aprobadas sobre el SHA final indicado arriba. No cambia el reconocimiento ni las rutas de archivos.
 - PR #17: ventanas de revisión y preferencias adaptables al monitor; contenido desplazable y botones fijos visibles; pruebas Qt offscreen. Fusionada el 2026-12-05 en `a275d4dde66d4b5b0c6f1453d8857709bb42f4a2`. CI Windows, Ubuntu y build portable Windows x64 aprobadas sobre el SHA final `ffe1a3178f2408ffa8b525f1c769805afe36067c`.
 
-## Iteración actual: diálogos adaptables a la pantalla
+## Iteración completada: diálogos adaptables a la pantalla
 - Hallazgo informado por el usuario: la ventana de revisión de archivos dudosos quedaba parcialmente fuera de pantalla; al intentar moverla se perdía parte de la ventana. Preferencias era demasiado alta y exigía ajustar manualmente el tamaño con las teclas de Windows.
 - Trabajo en PR #17: helper común para limitar tamaño y posición al área disponible del monitor; contenido desplazable con barra vertical en revisión y preferencias; botones principales siempre visibles; diálogos adaptables a pantallas pequeñas sin exigir atajos de Windows.
 - Se añaden pruebas Qt en modo offscreen para verificar que ambas ventanas respetan los límites del monitor y contienen un área desplazable.
 - PR #17 fusionada tras pasar Windows/Linux y build portable. Los botones Guardar/Cancelar y las acciones de revisión quedan fuera del área desplazable para que permanezcan accesibles.
 
-## Siguiente trabajo después de PR #17
+## Iteración actual: PR #18, recuperación tras fallo de sincronización
+- Auditoría de `Organizer.execute()` y `Organizer.reverse()` detectó que, si el movimiento físico terminaba pero la escritura final en SQLite fallaba, los manejadores marcaban la operación como `failed`. La recuperación automática solo consulta operaciones `running`, por lo que el archivo podía estar en el destino correcto mientras la base conservaba la ruta anterior.
+- Corrección propuesta en PR #18: después de un movimiento físico completado, un fallo de sincronización deja la operación en `running`, registra `sync_pending` y permite que `recover_interrupted()` reconcilie el estado al reiniciar. Se aplica tanto a movimientos como a reversiones.
+- Pruebas sintéticas inyectan fallos de `complete_file_operation` y `complete_reversal`, verifican que el archivo no se pierde y que la recuperación sincroniza `current_path` y los estados `organized`/`restored`.
+- PR #18 y CI: pendientes. No fusionar hasta Windows/Linux y build portable pasen sobre el SHA final.
+
+## Siguiente trabajo después de PR #18
 1. Inspeccionar la experiencia real de diálogos en resoluciones bajas y monitores con escala DPI alta mediante pruebas de geometría Qt; ajustar solo si las pruebas revelan desbordamientos.
-2. Auditar operaciones de movimiento y reversión: destino creado concurrentemente, symlinks, directorios, permisos, cancelación, copia parcial entre volúmenes, cierre tras copiar y antes de borrar el original, cierre tras borrar el original y antes de actualizar SQLite, y conflictos al restaurar.
-4. Revisar migraciones de esquemas v1-v4, ya que la prueba existente cubre v5→v6 y no basta para afirmar compatibilidad con cualquier base antigua.
-5. Solo después de cerrar fallos críticos valorar RC4.8, generar ZIP portable nuevo, comprobar su integridad y SHA-256. No cambiar ni borrar la base de datos del usuario.
+2. Continuar auditoría de movimientos y reversión: destino creado concurrentemente, symlinks, directorios, permisos, cancelación, copia parcial entre volúmenes, cierre tras copiar y antes de borrar el original, cierre tras borrar el original y antes de actualizar SQLite, y conflictos al restaurar.
+3. Revisar migraciones de esquemas v1-v4, ya que la prueba existente cubre v5→v6 y no basta para afirmar compatibilidad con cualquier base antigua.
+4. Solo después de cerrar fallos críticos valorar RC4.8, generar ZIP portable nuevo, comprobar su integridad y SHA-256. No cambiar ni borrar la base de datos del usuario.
 
 ## Reglas permanentes de seguridad y continuidad
 - No mover por aproximación archivos desconocidos o ambiguos.

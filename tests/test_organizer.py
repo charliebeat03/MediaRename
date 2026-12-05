@@ -717,3 +717,65 @@ def test_recovery_never_follows_symlink_paths(tmp_path):
         assert link_path.is_symlink()
         assert target.read_bytes() == b'untouched target'
         assert messages and 'enlace simbólico' in messages[0]
+
+
+def test_move_remains_recoverable_when_database_sync_fails_after_physical_move(tmp_path, monkeypatch):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+    job, source = _scan(db, tmp_path, path.name, info)
+    organizer = Organizer(db)
+    plan = organizer.build_plan(job)
+    destination = Path(plan[0].destination)
+
+    def fail_sync(*args, **kwargs):
+        raise RuntimeError('SQLite sync temporarily unavailable')
+
+    monkeypatch.setattr(db, 'complete_file_operation', fail_sync)
+    moved, errors = organizer.execute(plan)
+    assert moved == 0 and errors
+    assert not source.exists() and destination.is_file()
+    operation = db.list_file_operations()[0]
+    assert operation['status'] == 'running'
+    assert 'sincronizar SQLite' in operation['error_message']
+
+    messages = organizer.recover_interrupted()
+    recovered = db.get_file_operation(operation['id'])
+    assert messages and recovered['status'] == 'completed'
+    with db.connect() as conn:
+        media = conn.execute('SELECT current_path,status FROM media_files').fetchone()
+    assert media['current_path'] == str(destination)
+    assert media['status'] == 'organized'
+
+
+def test_reversal_remains_recoverable_when_database_sync_fails_after_restore(tmp_path, monkeypatch):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+    job, source = _scan(db, tmp_path, path.name, info)
+    organizer = Organizer(db)
+    moved, errors = organizer.execute(organizer.build_plan(job))
+    assert moved == 1 and not errors
+    original = db.list_file_operations()[0]
+    organized_path = Path(original['destination_path'])
+
+    def fail_sync(*args, **kwargs):
+        raise RuntimeError('SQLite reversal sync temporarily unavailable')
+
+    monkeypatch.setattr(db, 'complete_reversal', fail_sync)
+    ok, message = organizer.reverse(original['id'])
+    assert not ok and 'sincronizar el historial' in message
+    assert source.is_file() and not organized_path.exists()
+
+    reversal = db.list_file_operations()[0]
+    assert reversal['operation_type'] == 'move_back'
+    assert reversal['status'] == 'running'
+    assert 'sincronizar SQLite' in reversal['error_message']
+
+    messages = organizer.recover_interrupted()
+    recovered = db.get_file_operation(reversal['id'])
+    assert messages and recovered['status'] == 'completed'
+    with db.connect() as conn:
+        media = conn.execute('SELECT current_path,status FROM media_files').fetchone()
+    assert media['current_path'] == str(source)
+    assert media['status'] == 'restored'

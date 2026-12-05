@@ -320,6 +320,7 @@ class Organizer:
                 continue
             source, destination = Path(item.source), Path(item.destination)
             operation_id = self.database.begin_file_operation(item.media_id, str(source), str(destination))
+            physical_move_completed = False
             try:
                 if not source.is_file() or source.is_symlink():
                     raise FileNotFoundError('El archivo de origen ya no está disponible o es un enlace simbólico.')
@@ -330,16 +331,34 @@ class Organizer:
                     if copy_progress_callback is not None:
                         copy_progress_callback(index, len(plan), done, total_bytes, source.name)
                 self._move_without_overwrite(source, destination, cancel_event, report_copy)
+                physical_move_completed = True
                 self.database.complete_file_operation(operation_id, item.media_id, str(destination))
                 moved += 1
             except MoveCancelled:
                 self.database.fail_file_operation(operation_id, 'Cancelado por el usuario; archivo original conservado cuando no se había completado el movimiento.', status='cancelled')
                 raise
             except Exception as exc:
-                both_exist = source.exists() and destination.exists()
-                status = 'needs_review' if both_exist else 'failed'
-                self.database.fail_file_operation(operation_id, str(exc), status=status)
-                failures.append(f'{source}: {exc}' + (' (existen ambas rutas; requiere revisión)' if both_exist else ''))
+                if physical_move_completed:
+                    detail = (
+                        'El movimiento físico terminó, pero no se pudo sincronizar SQLite. '
+                        'La operación permanece pendiente para recuperación automática. '
+                        f'Detalle: {exc}'
+                    )
+                    try:
+                        self.database.mark_operation_sync_pending(operation_id, detail)
+                    except Exception:
+                        # Si SQLite sigue temporalmente inaccesible, el estado running
+                        # ya persistido permite reconciliar la operación al reiniciar.
+                        pass
+                    failures.append(
+                        f'{source}: el archivo se movió, pero falta sincronizar el registro; '
+                        'se recuperará desde el historial al volver a abrir MediaRename.'
+                    )
+                else:
+                    both_exist = source.exists() and destination.exists()
+                    status = 'needs_review' if both_exist else 'failed'
+                    self.database.fail_file_operation(operation_id, str(exc), status=status)
+                    failures.append(f'{source}: {exc}' + (' (existen ambas rutas; requiere revisión)' if both_exist else ''))
             if progress_callback:
                 progress_callback(index, len(plan))
         return moved, failures
@@ -356,12 +375,28 @@ class Organizer:
         if destination.exists():
             return False, 'La ruta original ya está ocupada. No se sobrescribirá.'
         operation_id_new = self.database.begin_reversal(operation)
+        physical_move_completed = False
         try:
             destination.parent.mkdir(parents=True, exist_ok=True)
             self._move_without_overwrite(source, destination)
+            physical_move_completed = True
             self.database.complete_reversal(operation_id_new, int(operation['media_file_id']), str(destination))
             return True, f'Archivo restaurado en: {destination}'
         except Exception as exc:
+            if physical_move_completed:
+                detail = (
+                    'La reversión física terminó, pero no se pudo sincronizar SQLite. '
+                    'La operación permanece pendiente para recuperación automática. '
+                    f'Detalle: {exc}'
+                )
+                try:
+                    self.database.mark_operation_sync_pending(operation_id_new, detail)
+                except Exception:
+                    pass
+                return False, (
+                    'El archivo ya volvió a su ubicación original, pero falta sincronizar el historial. '
+                    'MediaRename lo reconciliará al iniciar de nuevo.'
+                )
             both_exist = source.exists() and destination.exists()
             self.database.fail_reversal(operation_id_new, str(exc), status='needs_review' if both_exist else 'failed')
             return False, str(exc) + (' Ambas rutas existen; requiere revisión manual.' if both_exist else '')
