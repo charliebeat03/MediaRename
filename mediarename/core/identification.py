@@ -81,7 +81,7 @@ def extract_title_candidate(filename: str) -> str:
         r'(?<![a-z0-9])s\s*0*\d{1,2}(?![a-z0-9])',
         r'(?<![a-z0-9])(?:su|sess(?:ion)?)\s*0*\d{1,2}(?!\d)',
         r'(?<![a-z0-9])e\s*0*\d{1,4}(?!\d)',
-        r'(?<![a-z0-9])0*\d{1,3}\s*(?:su|sess(?:ion)?|t|s)\s*0*\d{1,2}(?!\d)',
+        r'(?<![a-z0-9])0*\d{1,3}\s*(?:su|sess(?:ion)?|temp(?:orada)?|season|session|t|s)\s*0*\d{1,2}(?!\d)',
         r'(?<![a-z0-9])(?:su|sess(?:ion)?|t|s|temp(?:orada)?|season|session)\s*0*\d{1,2}\s*[-_. ]+\s*0*\d{1,4}(?!\d)',
         r'(?<![a-z0-9])[1-9]\d?\s*[-_.]\s*0*\d{1,4}(?!\d)',
     )
@@ -192,7 +192,7 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
     # Formatos de proveedores que omiten una de las etiquetas:
     # "SUITS 04T7" = capítulo 4, temporada 7.
     compact_pair = re.compile(
-        r'(?i)(?<![a-z0-9])0*(?P<episode>\d{1,3})\s*(?:Su|Sess(?:ion)?|T|S)\s*0*(?P<season>\d{1,2})(?!\d)'
+        r'(?i)(?<![a-z0-9])0*(?P<episode>\d{1,3})\s*(?:Su|Sess(?:ion)?|Temp(?:orada)?|Season|T|S)\s*0*(?P<season>\d{1,2})(?!\d)'
     )
     for match in compact_pair.finditer(name):
         matches.append({'name': 'episode_before_season', 'start': match.start(),
