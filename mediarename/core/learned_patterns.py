@@ -72,18 +72,15 @@ def build_pattern(filename: str, title: str, collection_type: str,
     # Si temporada y episodio tienen el mismo valor, solo se acepta cuando
     # existe una única asignación inequívoca por orden y tipo.
     if season is not None and season == episode:
-        if len(numeric_values) != 2:
+        return None
+    if len(episode_positions) != 1:
+        return None
+    episode_index = episode_positions[0]
+    season_index = None
+    if season is not None:
+        if len(season_positions) != 1 or season_positions[0] == episode_index:
             return None
-        episode_index, season_index = 0, 1
-    else:
-        if len(episode_positions) != 1:
-            return None
-        episode_index = episode_positions[0]
-        season_index = None
-        if season is not None:
-            if len(season_positions) != 1 or season_positions[0] == episode_index:
-                return None
-            season_index = season_positions[0]
+        season_index = season_positions[0]
 
     return {
         "signature": " ".join(tokens),
@@ -135,7 +132,7 @@ def apply_pattern(filename: str, patterns: list[dict]) -> dict | None:
     if len(mappings) != 1:
         return None
 
-    kind, episode_index, season_index, title, known_season = next(iter(mappings))
+    kind, episode_index, season_index, title = next(iter(mappings))
     numbers = candidates[0][1]
     try:
         episode = numbers[int(episode_index)]
