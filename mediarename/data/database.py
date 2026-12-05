@@ -539,7 +539,8 @@ class Database:
         if not groups_with_missing:
             lines.append("No se detectaron capítulos faltantes con la información disponible.")
         for item in groups_with_missing:
-            label = item['title']
+            kind = "Serie" if item['collection_type'] == 'series' else "Novela"
+            label = f"[{kind}] {item['title']}"
             if item['collection_type'] == 'series' and item['season'] is not None:
                 label += f" - Temporada {item['season']}"
             lines.append(label)
