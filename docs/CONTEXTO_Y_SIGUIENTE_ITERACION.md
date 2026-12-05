@@ -144,3 +144,10 @@
 - Prueba añadida: se simula la desaparición del origen y la aparición de un archivo distinto, de tamaño diferente, en destino. Se comprueba que el archivo sustituto no se toca, que la operación queda en revisión y que SQLite conserva la ruta previa. Otra prueba simula la sustitución de destino por un symlink del mismo tamaño justo antes de la comprobación final y verifica que el objetivo externo permanece intacto.
 - Limitación deliberada: el tamaño no demuestra identidad del contenido. No se calculan hashes porque el requisito del proyecto es no hacer hashing; un archivo sustituto del mismo tamaño no se puede distinguir de forma fiable tras una interrupción y seguirá siendo una limitación que debe explicarse.
 - Estado: pendiente CI Windows/Linux y build portable sobre el SHA final. No fusionar hasta validar los tres trabajos.
+
+
+### Seguimiento de CI y corrección de la prueba de symlink
+- La ejecución 47530458896 sobre el SHA c8ec8e85249cad7a59d62030aa1341b54a20abba falló en Windows y Linux por una aserción incorrecta de la nueva prueba, no por la lógica de recuperación: el propio test parcheaba Path.is_symlink() para simular una observación obsoleta y luego usaba ese mismo método parcheado para comprobar que el symlink seguía existiendo.
+- Corrección: la aserción final usa la referencia original no parcheada (original_is_symlink(destination)), manteniendo la simulación de la carrera durante la ejecución.
+- Commit de corrección: 52a1f6ab44da98deedfbf9ace286f287a2b69a07.
+- Nueva CI sobre el SHA actualizado pendiente; la PR permanece abierta y no debe fusionarse hasta que Windows, Linux y build portable pasen.
