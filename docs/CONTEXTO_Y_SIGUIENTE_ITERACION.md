@@ -42,16 +42,17 @@
 - Trabajo en PR #17: helper común para limitar tamaño y posición al área disponible del monitor; contenido desplazable con barra vertical en revisión y preferencias; botones principales siempre visibles; diálogos adaptables a pantallas pequeñas sin exigir atajos de Windows.
 - Se añaden pruebas Qt en modo offscreen para verificar que ambas ventanas respetan los límites del monitor y contienen un área desplazable.
 - PR #17 fusionada tras pasar Windows/Linux y build portable. Los botones Guardar/Cancelar y las acciones de revisión quedan fuera del área desplazable para que permanezcan accesibles.
+- PR #18: recuperación de movimientos y reversiones cuando falla la sincronización SQLite después de completar el movimiento físico. Fusionada el 2026-12-05 en `33517a92a1c139c982d4f3ecad866650cfdb2306`. CI Windows, Ubuntu y build portable aprobadas sobre el SHA final `537d797dc49f1a8199d1a45eddc2de63f1f8ac9c`.
 
-## Iteración actual: PR #18, recuperación tras fallo de sincronización
+## Iteración completada: PR #18, recuperación tras fallo de sincronización
 - Auditoría de `Organizer.execute()` y `Organizer.reverse()` detectó que, si el movimiento físico terminaba pero la escritura final en SQLite fallaba, los manejadores marcaban la operación como `failed`. La recuperación automática solo consulta operaciones `running`, por lo que el archivo podía estar en el destino correcto mientras la base conservaba la ruta anterior.
 - Corrección propuesta en PR #18: después de un movimiento físico completado, un fallo de sincronización deja la operación en `running`, registra `sync_pending` y permite que `recover_interrupted()` reconcilie el estado al reiniciar. Se aplica tanto a movimientos como a reversiones.
 - Pruebas sintéticas inyectan fallos de `complete_file_operation` y `complete_reversal`, verifican que el archivo no se pierde y que la recuperación sincroniza `current_path` y los estados `organized`/`restored`.
-- PR #18 y CI: pendientes. No fusionar hasta Windows/Linux y build portable pasen sobre el SHA final.
+- PR #18 fusionada después de pasar Windows, Ubuntu y build portable. Las operaciones físicamente completadas quedan en `running` con evento `sync_pending` si falla el registro final, para que el arranque las reconcilie.
 
 ## Siguiente trabajo después de PR #18
-1. Inspeccionar la experiencia real de diálogos en resoluciones bajas y monitores con escala DPI alta mediante pruebas de geometría Qt; ajustar solo si las pruebas revelan desbordamientos.
-2. Continuar auditoría de movimientos y reversión: destino creado concurrentemente, symlinks, directorios, permisos, cancelación, copia parcial entre volúmenes, cierre tras copiar y antes de borrar el original, cierre tras borrar el original y antes de actualizar SQLite, y conflictos al restaurar.
+1. Probar los diálogos en resoluciones bajas y monitores con escala DPI alta; ajustar solo si las pruebas de geometría revelan desbordamientos.
+2. Continuar auditoría de movimientos y reversión, especialmente destinos creados concurrentemente, symlinks en componentes de ruta, permisos, cambios del archivo de origen durante una copia y limpieza de copias parciales: destino creado concurrentemente, symlinks, directorios, permisos, cancelación, copia parcial entre volúmenes, cierre tras copiar y antes de borrar el original, cierre tras borrar el original y antes de actualizar SQLite, y conflictos al restaurar.
 3. Revisar migraciones de esquemas v1-v4, ya que la prueba existente cubre v5→v6 y no basta para afirmar compatibilidad con cualquier base antigua.
 4. Solo después de cerrar fallos críticos valorar RC4.8, generar ZIP portable nuevo, comprobar su integridad y SHA-256. No cambiar ni borrar la base de datos del usuario.
 
