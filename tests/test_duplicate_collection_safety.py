@@ -127,10 +127,34 @@ def test_same_title_series_and_novel_keep_separate_aliases_and_no_ambiguous_alia
 
 def test_manual_review_of_homonymous_types_keeps_collection_ids_and_aliases_separate(tmp_path):
     db = Database(tmp_path / "review-homonyms.db")
-    from tests.test_review_center import _pending_review
+    def add_pending(name):
+        job = db.start_scan("/input", "/output")
+        with db.connect() as conn:
+            cur = conn.execute(
+                """INSERT INTO media_files(scan_job_id,original_path,current_path,original_name,
+                   extension,file_size,modified_utc,status)
+                   VALUES(?,?,?,?,?,?,?,?)""",
+                (job, f"/input/{name}", f"/input/{name}", name, ".mp4", 100,
+                 "2026-01-01T00:00:00", "scanned"),
+            )
+            media_id = cur.lastrowid
+            conn.execute(
+                """INSERT INTO identification_results(media_file_id,title_candidate,season_number,
+                   episode_number,collection_type,matched_pattern,confidence,status,reasons)
+                   VALUES(?,?,?,?,?,?,?,?,?)""",
+                (media_id, "Aurora", None, 2, "unknown", "chapter", 90, "review", "Tipo sin confirmar"),
+            )
+            conn.execute(
+                "INSERT INTO review_items(media_file_id,reason) VALUES(?,?)",
+                (media_id, "Tipo sin confirmar"),
+            )
+            review_id = conn.execute(
+                "SELECT id FROM review_items WHERE media_file_id=?", (media_id,)
+            ).fetchone()["id"]
+        return review_id, media_id
 
-    novel_review, novel_media = _pending_review(db)
-    series_review, series_media = _pending_review(db)
+    novel_review, novel_media = add_pending("AuroraCapitulo002.mp4")
+    series_review, series_media = add_pending("AuroraS01E02.mp4")
     db.resolve_review(novel_review, title="Aurora", collection_type="novel",
                       season=None, episode=2, save_alias="AuroraAlt")
     db.resolve_review(series_review, title="Aurora", collection_type="series",
