@@ -418,3 +418,11 @@
 - No se cambia el esquema SQLite, no se calculan hashes de medios y no se accede a la base personal.
 - Próximo paso inmediato: revisar logs y corregir cualquier fallo de test; luego validar empaquetado portable, fusionar solo con CI completa y registrar el SHA de merge.
 - Tras PR #32: auditoría global por grupos de versiones y metadatos, migraciones SQLite históricas, configuración y persistencia portable, identificación de nombres/distractores, y paquete Windows x64. Cada hallazgo debe tener una prueba reproducible; no publicar RC4.8 hasta cerrar fallos críticos.
+
+
+### Hallazgos preliminares de auditoría global (pendientes de corregir tras PR #32)
+- `pyproject.toml` identifica el paquete como `1.0.0rc4.post7`, coherente con RC4.7.
+- `CHANGELOG.md` también identifica la cabecera vigente como RC4.7.
+- Hay metadatos/documentación desfasados: `README.md` todavía titula el producto como RC4.5 y describe novedades RC4.5; el nombre del workflow sigue diciendo RC4.5; `crear_ejecutable_windows.bat` imprime RC4.2.
+- El workflow empaqueta desde la rama de PR y sube artefacto, pero el endpoint de Releases consultado no mostró publicaciones GitHub. No confundir artefactos temporales de Actions con una release oficial.
+- Tras completar PR #32, alinear los textos visibles y el nombre del workflow con la versión real sin cambiar arbitrariamente el número de paquete; añadir una comprobación automática de coherencia de versiones si puede hacerse sin introducir dependencias.
