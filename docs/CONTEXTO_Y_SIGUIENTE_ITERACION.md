@@ -200,3 +200,6 @@
 - La descripción de PR #23 se actualizó para distinguir snapshots Python versionados del esquema C# antiguo, y para no atribuir a las versiones Python una estructura que no tenían.
 - Último SHA de la rama al actualizar este registro: `dea480695246bc13a6975a16378c45604c2c0fb4`; ejecución CI `47532305033` iniciada sobre ese SHA. Comprobar también la ejecución posterior correspondiente al SHA final más reciente antes de fusionar.
 - PR #23 sigue abierta. No fusionar hasta CI Windows/Linux y build portable aprobados sobre el mismo SHA final.
+
+- CI de la revisión de fixtures, ejecución `47532305033` sobre el SHA `dea480695246bc13a6975a16378c45604c2c0fb4`: el snapshot Python v1-v4 pasó en Linux; el nuevo caso C# v2 falló antes de ejecutar la migración por un error de sintaxis en el SQL sintético: al quitar restricciones `UNIQUE` quedaba una coma final en la DDL. Se corrige normalizando comas antes de cerrar las tablas. La suite reportó 151 pruebas correctas y una falla en ese fixture; no fue un fallo de producción.
+- Commit de corrección del fixture: `80ca2f37381334c86b78c84a4bcebde63e6b7373`. CI nueva pendiente; no fusionar hasta Windows, Linux y portable en este SHA.
