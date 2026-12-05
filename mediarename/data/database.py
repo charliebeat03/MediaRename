@@ -195,7 +195,7 @@ class Database:
         groups = {}
         for item in records:
             p = item['pattern']
-            key = (p.get('signature'), p.get('number_count'))
+            key = (str(p.get('title', '')).casefold(), p.get('signature'), p.get('number_count'))
             mapping = (p.get('collection_type'), p.get('episode_index'),
                        p.get('season_index'), p.get('title'))
             groups.setdefault(key, set()).add(mapping)
