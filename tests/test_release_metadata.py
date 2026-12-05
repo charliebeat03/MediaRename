@@ -27,5 +27,5 @@ def test_release_version_metadata_is_consistent():
         changelog,
         flags=re.MULTILINE,
     )
-    assert f"name: MediaRename {release} CI y empaquetado Windows" in workflow
+    assert f"name: MediaRename RC{rc}.{int(post)} CI y empaquetado Windows" in workflow
     assert f"MediaRename {release} - Compilador para Windows x64" in builder
