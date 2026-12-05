@@ -783,7 +783,6 @@ def test_reversal_remains_recoverable_when_database_sync_fails_after_restore(tmp
 
 
 def test_cross_volume_copy_preserves_source_changed_during_copy(tmp_path, monkeypatch):
-    import os
     import pytest
     source = tmp_path / 'source.mkv'
     destination_dir = tmp_path / 'library'
