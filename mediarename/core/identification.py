@@ -190,7 +190,7 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
     # Formatos de proveedores que omiten una de las etiquetas:
     # "SUITS 04T7" = capítulo 4, temporada 7.
     compact_pair = re.compile(
-        r'(?i)(?<![a-z0-9])0*(?P<episode>\\d{1,4})\\s*(?:T|S)\\s*0*(?P<season>\\d{1,2})(?!\\d)'
+        r'(?i)(?<![a-z0-9])0*(?P<episode>\d{1,4})\s*(?:T|S)\s*0*(?P<season>\d{1,2})(?!\d)'
     )
     for match in compact_pair.finditer(name):
         matches.append({'name': 'episode_before_season', 'start': match.start(),
@@ -199,8 +199,8 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
 
     # "Banshee T3 006", "Banshee S03 6", "Banshee Temp 3 - 006".
     season_then_episode = re.compile(
-        r'(?i)(?<![a-z0-9])(?:T|S|temp(?:orada)?|season)\\s*0*(?P<season>\\d{1,2})'
-        r'\\s*[-_. ]+\\s*0*(?P<episode>\\d{1,4})
+        r'(?i)(?<![a-z0-9])(?:T|S|temp(?:orada)?|season)\s*0*(?P<season>\d{1,2})'
+        r'\s*[-_. ]+\s*0*(?P<episode>\d{1,4})
                               ('No se encontró un patrón explícito de episodio.',))
 
     matches.sort(key=lambda item: (item['start'], -(item['end'] - item['start']), -item['score']))
@@ -348,7 +348,7 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
     # "Banshee 3-005", "Banshee 3.5": solo se acepta un par numérico
     # final con temporada de 1-2 dígitos sin cero inicial y título previo.
     numeric_pair = re.compile(
-        r'(?i)(?<![a-z0-9])(?P<season>[1-9]\\d?)\\s*[-_.]\\s*0*(?P<episode>\\d{1,4})
+        r'(?i)(?<![a-z0-9])(?P<season>[1-9]\d?)\s*[-_.]\s*0*(?P<episode>\d{1,4})
                               ('No se encontró un patrón explícito de episodio.',))
 
     matches.sort(key=lambda item: (item['start'], -(item['end'] - item['start']), -item['score']))
