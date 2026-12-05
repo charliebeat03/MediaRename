@@ -8,6 +8,10 @@ SCHEMA_VERSION = 6
 class DatabaseCancelled(Exception):
     pass
 
+class UnsupportedDatabaseVersionError(RuntimeError):
+    """La base pertenece a una versión más nueva de MediaRename."""
+
+
 class Database:
     def __init__(self, path: str | Path):
         self.path = Path(path)
@@ -31,8 +35,15 @@ class Database:
 
     def initialize(self):
         with self.connect() as db:
-            db.execute('PRAGMA journal_mode=WAL')
             version = db.execute('PRAGMA user_version').fetchone()[0]
+            if version > SCHEMA_VERSION:
+                raise UnsupportedDatabaseVersionError(
+                    f'La base de datos usa el esquema {version}, pero esta versión de '
+                    f'MediaRename solo admite hasta el esquema {SCHEMA_VERSION}. '
+                    'Actualiza MediaRename antes de abrir esta base. '
+                    'No se han modificado sus datos.'
+                )
+            db.execute('PRAGMA journal_mode=WAL')
             if version < 1:
                 db.executescript('''
                 CREATE TABLE IF NOT EXISTS app_settings(setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
