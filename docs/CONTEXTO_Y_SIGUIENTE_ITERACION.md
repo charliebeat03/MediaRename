@@ -590,3 +590,10 @@
 - Cambio inicial: nuevas pruebas parametrizadas por bucles en `tests/test_identification.py`; sin cambios de producción previstos salvo que una prueba revele una clasificación incorrecta.
 - Pendiente: ejecutar suite local/CI, corregir cualquier discrepancia real y validar Windows/Linux + portable sobre el SHA exacto. Después continuar con auditoría de migración v2→v3 parcialmente aplicada y revisión integrada de filesystem.
 - RC4.8 sigue sin publicarse; objetivo es cerrar únicamente bloqueos reales y generar el artefacto final cuanto antes, sin saltarse la validación del paquete.
+
+
+## Hallazgo corregido durante PR #39: marcador Chapter con temporada separada
+- Primera ejecución CI `47575867917` sobre SHA `0a57081e057cddb94f55e297e2f95433ac42cfa1`: Linux detectó 1 fallo y 184 pruebas pasaron. El caso fallido era `Show Season 2 Chapter 09`; el parser reconocía el capítulo, pero el detector de pares separados omitía la palabra inglesa `Chapter` en su segunda expresión y dejaba `Season 2` dentro del título.
+- Corrección en la rama: incluir `chapter` en el conjunto de marcadores de episodio usado para asociar temporada y capítulo cuando aparecen separados por el título.
+- Commit correctivo: `3c2940340ab83e950be3bf8ee82371b4f68f0470`.
+- La ejecución inicial no se considera aprobada. La corrección debe pasar una nueva ejecución completa Windows/Linux + portable en el SHA actualizado antes de fusionar.
