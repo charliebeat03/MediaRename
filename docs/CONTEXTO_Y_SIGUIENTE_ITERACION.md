@@ -618,3 +618,24 @@
 4. Validar Windows, Ubuntu/Linux y build portable Windows x64 sobre el SHA exacto de release; corregir cualquier fallo antes de integrar.
 5. Descargar/inspeccionar el ZIP de la ejecución final o generar el paquete desde el SHA integrado; verificar estructura, ejecutable, tamaño, integridad y SHA-256. Publicar RC4.8 solo después de esa verificación.
 - Limitaciones que deben quedar explícitas en las notas: no se han ejecutado pruebas manuales con bibliotecas reales de vídeo ni pruebas físicas de monitores/DPI; la validación de interfaz disponible es automatizada/offscreen.
+
+
+## Iteración completada: PR #40, metadatos RC4.8 y paquete portable validado
+- PR: https://github.com/charliebeat03/MediaRename/pull/40
+- Rama: `release/rc4.8`; SHA exacto validado antes del merge: `6385fe13b8d7cc611db7cf9c5eb75d7359ca6975`.
+- CI ejecución `47576452692`: suite Windows, suite Ubuntu/Linux y build portable Windows x64 completados correctamente sobre ese mismo SHA.
+- Validación de metadatos y compilación de módulos también aprobadas en ambos sistemas.
+- Artefacto descargado de esa ejecución: `MediaRename-Windows-x64`, 40,958,397 bytes; digest GitHub Actions `sha256:8a3f06ec907ad503c36992dfe31d9ee37b6c4d1e26aaf3592de4526db42a8b9f`.
+- ZIP descargado e inspeccionado localmente: integridad ZIP correcta (`testzip=None)); 176 entradas; contiene `MediaRename/Media Rename.exe` (1,943,070 bytes) y carpeta `MediaRename/_internal/`. Cabecera PE válida y arquitectura AMD64/x86-64.
+- PR #40 fusionada con squash en `fdfda9a5497c970580d982f9e66d26c4a9ba4893`.
+- Cambios: versión `1.0.0rc4.post8`, README y CHANGELOG RC4.8, nombre de workflow y compilador BAT alineados.
+- El artefacto inspeccionado procede del SHA de la PR, no todavía de una ejecución sobre el commit integrado en `main`. Antes de publicar RC4.8 hay que comprobar CI del commit integrado y generar/verificar el ZIP final desde ese SHA.
+- No se ejecutaron pruebas manuales con bibliotecas reales de vídeos ni pruebas físicas en monitores; las pruebas de interfaz disponibles son automatizadas/offscreen. No se tocó la base SQLite personal.
+- Estado: RC4.8 todavía no publicada; RC4.7 sigue siendo la última release oficial hasta completar verificación post-merge y publicación.
+
+## Siguiente trabajo: verificación post-merge y publicación RC4.8
+1. Consultar CI disparada por el commit integrado `fdfda9a5497c970580d982f9e66d26c4a9ba4893`; confirmar Windows, Ubuntu/Linux y portable sobre ese commit si el workflow se ejecuta.
+2. Descargar el artefacto del commit integrado y repetir integridad, estructura, arquitectura y SHA-256. Si no hay workflow post-merge, ejecutar el workflow manualmente sobre `main` antes de publicar.
+3. Revisar que README, CHANGELOG, `pyproject.toml`, workflow y BAT reflejen RC4.8 y que el tag/release no exista previamente.
+4. Solo tras la verificación final, crear GitHub Release RC4.8 con el ZIP validado y notas que declaren las limitaciones de pruebas manuales.
+5. Actualizar este documento con el SHA integrado, CI post-merge, hash del ZIP final y URL de la release. Mantener intactos los datos locales de los usuarios.
