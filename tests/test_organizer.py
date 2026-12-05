@@ -1284,3 +1284,54 @@ def test_recovery_marks_inaccessible_final_path_for_manual_review(tmp_path, monk
     assert media['status'] == 'scanned'
     history = db.get_operation_history(operation_id)
     assert history[-1]['event_type'] == 'recovery_needs_review'
+
+
+def test_recovery_state_matrix_preserves_paths_database_and_history(tmp_path):
+    scenarios = (
+        ('source_only', 'failed', 'scanned'),
+        ('destination_only', 'completed', 'organized'),
+        ('both', 'needs_review', 'scanned'),
+        ('neither', 'needs_review', 'scanned'),
+    )
+    for scenario, expected_operation_status, expected_media_status in scenarios:
+        case = tmp_path / scenario
+        case.mkdir()
+        db = Database(case / 'db.sqlite')
+        info = Identification(str(case / 'input.mp4'), 'Show', 1, 1, 'series', 'S01E01', 99, 'confirmed')
+        job, source = _scan(db, case, 'input.mp4', info)
+        destination = case / 'dest' / 'input.mp4'
+        destination.parent.mkdir()
+        if scenario in {'destination_only', 'both'}:
+            destination.write_bytes(b'original')
+        if scenario in {'destination_only', 'neither'}:
+            source.unlink()
+        elif scenario == 'both':
+            destination.write_bytes(b'unrelated-copy')
+
+        operation_id = _running_operation(db, 1, source, destination)
+        messages = Organizer(db).recover_interrupted()
+        operation = db.get_file_operation(operation_id)
+        assert operation['status'] == expected_operation_status
+        assert messages
+        if scenario in {'source_only', 'both'}:
+            assert source.is_file() and source.read_bytes() == b'original'
+        else:
+            assert not source.exists()
+        if scenario == 'both':
+            assert destination.is_file() and destination.read_bytes() == b'unrelated-copy'
+        elif scenario == 'destination_only':
+            assert destination.is_file() and destination.read_bytes() == b'original'
+        else:
+            assert not destination.exists()
+
+        with db.connect() as conn:
+            media = conn.execute('SELECT current_path,status FROM media_files WHERE id=1').fetchone()
+            events = [row['event_type'] for row in conn.execute(
+                'SELECT event_type FROM operation_history WHERE operation_id=? ORDER BY id',
+                (operation_id,),
+            ).fetchall()]
+        assert media['status'] == expected_media_status
+        assert media['current_path'] == (
+            str(destination) if scenario == 'destination_only' else str(source)
+        )
+        assert f"recovery_{expected_operation_status}" in events
