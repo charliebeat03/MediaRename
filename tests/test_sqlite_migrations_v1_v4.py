@@ -360,8 +360,17 @@ def test_legacy_csharp_v2_rows_survive_v3_and_v4_migrations(tmp_path):
     """La forma C# v0.1/v0.2 carece de tablas v3 y context_signature."""
     path = tmp_path / "legacy-csharp-v2.sqlite"
     conn = sqlite3.connect(path)
-    legacy_schema = _BASE_SCHEMA.replace(
-        "    context_signature TEXT NOT NULL DEFAULT '',\n", ""
+    legacy_schema = (
+        _BASE_SCHEMA
+        .replace("    context_signature TEXT NOT NULL DEFAULT '',\n", "")
+        .replace(
+            "collection_type TEXT NOT NULL CHECK(collection_type IN ('series','novel','unknown'))",
+            "collection_type TEXT NOT NULL",
+        )
+        .replace("    UNIQUE(normalized_title, collection_type)\n", "")
+        .replace("season_number INTEGER NOT NULL CHECK(season_number >= 0)", "season_number INTEGER NOT NULL")
+        .replace("    UNIQUE(collection_id, season_number)\n", "")
+        .replace("status TEXT NOT NULL DEFAULT 'scanned'", "status TEXT NOT NULL DEFAULT 'pending'")
     )
     conn.executescript(legacy_schema)
     conn.executescript("""
@@ -372,6 +381,9 @@ def test_legacy_csharp_v2_rows_survive_v3_and_v4_migrations(tmp_path):
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
     """)
+    conn.execute(
+        "INSERT INTO scan_job_warnings(scan_job_id, message) VALUES(1, 'Aviso previo a migración')"
+    )
     conn.execute(
         "INSERT INTO app_settings(setting_key, setting_value) VALUES('last_input_directory', 'E:/Archivo')"
     )
@@ -420,6 +432,9 @@ def test_legacy_csharp_v2_rows_survive_v3_and_v4_migrations(tmp_path):
         assert upgraded.execute(
             "SELECT setting_value FROM app_settings WHERE setting_key='last_input_directory'"
         ).fetchone()[0] == "E:/Archivo"
+        assert upgraded.execute(
+            "SELECT message FROM scan_job_warnings WHERE scan_job_id=1"
+        ).fetchone()[0] == "Aviso previo a migración"
         assert tuple(upgraded.execute(
             "SELECT original_path, current_path, file_size, status FROM media_files WHERE id=1"
         ).fetchone()) == (
