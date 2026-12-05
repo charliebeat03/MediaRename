@@ -665,7 +665,7 @@ def test_already_organized_file_in_season_alias_is_skipped(tmp_path):
 def test_recovery_of_interrupted_reversal_marks_media_as_restored(tmp_path):
     db = Database(tmp_path / 'db.sqlite')
     path = tmp_path / 'Show S01E03.mkv'
-    info = Identification(str(path), 'Show', 1, 3, 'S01E03', 99, 'confirmed')
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
     job, source = _scan(db, tmp_path, path.name, info)
     organizer = Organizer(db)
     moved, errors = organizer.execute(organizer.build_plan(job))
