@@ -20,6 +20,10 @@ def test_real_world_filename_variants():
         ("Banshee 3-5.mkv", "Banshee", 3, 5),
         ("Banshee 03-005.mkv", "Banshee", 3, 5),
         ("Banshee 3.005.mkv", "Banshee", 3, 5),
+        ("SUITS Su7 E04.mkv", "Suits", 7, 4),
+        ("SUITS E04 Su7.mkv", "Suits", 7, 4),
+        ("SUITS Session 7 Episode 04.mkv", "Suits", 7, 4),
+        ("SUITS Episode 04 Session 7.mkv", "Suits", 7, 4),
     ]
     for filename, title, season, episode in cases:
         item = identify("/tmp/" + filename)
