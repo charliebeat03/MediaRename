@@ -32,10 +32,18 @@
 ## Próximos trabajos
 1. Ejecutar una matriz más amplia de patrones desconocidos con números extra (año, volumen, parte, disco) y validar que el patrón aprendido no confunda esos números con temporada/capítulo.
 2. Probar el aprendizaje con una copia de una base SQLite anterior a RC4.5 y confirmar que conserva alias, historial, revisiones y correcciones.
-3. Añadir una vista de patrones aprendidos: mostrar ejemplo, significado de cada número, tipo de colección y permitir desactivar una regla incorrecta sin borrar el resto del aprendizaje.
-4. Ampliar pruebas de novelas con capítulos por volumen, parte, tomo, libro y temporadas/etapas opcionales.
-5. Reforzar la recuperación de conflictos: duplicados, capítulos repetidos, mismo título con tipo distinto y carpetas con nombres diferentes.
-6. Publicar una nueva versión solo después de CI Windows/Linux y compilación portable correctos.
+3. Ampliar pruebas de novelas con capítulos por volumen, parte, tomo, libro y temporadas/etapas opcionales.
+4. Reforzar la recuperación de conflictos: duplicados, capítulos repetidos, mismo título con tipo distinto y carpetas con nombres diferentes.
+5. Publicar una nueva versión solo después de CI Windows/Linux y compilación portable correctos.
+
+## Centro de administración del aprendizaje (esta iteración)
+- Se añadió una ventana accesible desde el botón **Aprendizaje**.
+- Lista patrones con colección, tipo, nombre de ejemplo, posición del capítulo y posición de temporada.
+- Señala conflictos cuando una misma huella estructural tiene asignaciones distintas.
+- Permite desactivar o reactivar una regla individual. No elimina registros ni modifica aliases, historial o revisiones.
+- Las reglas desactivadas se excluyen al cargar el modelo; la persistencia se guarda en `app_settings`, sin migración ni cambio destructivo del esquema.
+- La activación/desactivación solo afecta futuros reconocimientos. No revierte archivos que ya hayan sido organizados.
+- Próxima iteración: ampliar la batería de números adicionales y validar importación/compatibilidad con bases SQLite antiguas.
 
 ## Regla de seguridad
 Los patrones aprendidos se aplican únicamente con coincidencia estructural exacta y título coincidente. No se permite aprendizaje aproximado para mover archivos. Si la estructura es ambigua, el archivo permanece en su ubicación original y pasa a revisión.

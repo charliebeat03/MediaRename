@@ -376,6 +376,97 @@ class PreferencesDialog(QDialog):
             QMessageBox.warning(self, "No se guardaron los cambios", str(exc))
 
 
+class LearnedPatternsDialog(QDialog):
+    def __init__(self, database, parent=None):
+        super().__init__(parent)
+        self.database = database
+        self.setWindowTitle("Administrar aprendizaje")
+        self.resize(980, 540)
+        layout = QVBoxLayout(self)
+        title = QLabel("Patrones de nombres aprendidos")
+        title.setObjectName("sectionTitle")
+        layout.addWidget(title)
+        intro = QLabel(
+            "Cada patrón procede de una confirmación manual. Puedes desactivar una regla "
+            "incorrecta sin borrar el historial ni los demás aprendizajes. Los conflictos "
+            "se señalan y nunca deben utilizarse para mover archivos automáticamente."
+        )
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        self.table = QTableWidget(0, 7)
+        self.table.setHorizontalHeaderLabels([
+            "Estado", "Colección", "Tipo", "Ejemplo", "Capítulo", "Temporada", "Diagnóstico"
+        ])
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.table.currentCellChanged.connect(lambda *_: self._update_toggle())
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setAlternatingRowColors(True)
+        self.table.verticalHeader().setVisible(False)
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
+        for column in (4, 5, 6):
+            self.table.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeToContents)
+        layout.addWidget(self.table, 1)
+        actions = QHBoxLayout()
+        self.toggle = QPushButton("Desactivar patrón")
+        self.toggle.clicked.connect(self._toggle)
+        refresh = QPushButton("Actualizar")
+        refresh.clicked.connect(self._load)
+        close = QPushButton("Cerrar")
+        close.clicked.connect(self.accept)
+        actions.addWidget(self.toggle)
+        actions.addWidget(refresh)
+        actions.addStretch()
+        actions.addWidget(close)
+        layout.addLayout(actions)
+        self._load()
+
+    def _load(self):
+        self.patterns = self.database.list_learned_patterns()
+        self.table.setRowCount(len(self.patterns))
+        for row, item in enumerate(self.patterns):
+            pattern = item["pattern"]
+            status = "Activo" if item["enabled"] else "Desactivado"
+            kind = "Serie" if pattern.get("collection_type") == "series" else "Novela"
+            episode = f"Número {int(pattern['episode_index']) + 1}"
+            season = (f"Número {int(pattern['season_index']) + 1}"
+                      if pattern.get("season_index") is not None else "Sin temporada")
+            diagnosis = "Conflicto: asignaciones distintas" if item["conflict"] else "Sin conflictos"
+            values = (status, pattern.get("title", ""), kind, pattern.get("example", ""),
+                      episode, season, diagnosis)
+            for column, value in enumerate(values):
+                cell = QTableWidgetItem(str(value))
+                cell.setData(Qt.UserRole, item["id"])
+                cell.setToolTip(
+                    f"Huella: {pattern.get('signature', '')}\n"
+                    f"Números detectados: {pattern.get('number_count', 0)}"
+                )
+                self.table.setItem(row, column, cell)
+        self.toggle.setEnabled(bool(self.patterns))
+        self._update_toggle()
+
+    def _selected(self):
+        row = self.table.currentRow()
+        return self.patterns[row] if 0 <= row < len(self.patterns) else None
+
+    def _update_toggle(self):
+        item = self._selected()
+        self.toggle.setEnabled(item is not None)
+        if item:
+            self.toggle.setText("Desactivar patrón" if item["enabled"] else "Reactivar patrón")
+
+    def _toggle(self):
+        item = self._selected()
+        if not item:
+            return
+        self.database.set_learned_pattern_enabled(item["id"], not item["enabled"])
+        self._load()
+        self.table.selectRow(next((i for i, value in enumerate(self.patterns)
+                                   if value["id"] == item["id"]), 0))
+
 class MissingDialog(QDialog):
     def __init__(self,items,database,scan_job_id,parent=None):
         super().__init__(parent); self.database=database; self.scan_job_id=scan_job_id
@@ -411,7 +502,8 @@ class MainWindow(QMainWindow):
         root=QVBoxLayout(); root.setContentsMargins(18,16,18,16); root.setSpacing(10)
         head=QHBoxLayout(); brand=QVBoxLayout(); title=QLabel('MediaRename'); title.setObjectName('title'); sub=QLabel('Ordena tus series y novelas sin complicaciones.'); sub.setObjectName('subtitle'); brand.addWidget(title); brand.addWidget(sub); head.addLayout(brand); head.addStretch()
         self.review_btn=QPushButton('Revisar pendientes'); self.review_btn.setEnabled(False); self.review_btn.clicked.connect(self._open_review)
-        prefs=QPushButton('Preferencias'); prefs.clicked.connect(self._prefs); guide=QPushButton('Guía rápida'); guide.clicked.connect(self._guide); head.addWidget(self.review_btn); head.addWidget(prefs); head.addWidget(guide); root.addLayout(head)
+        learning=QPushButton('Aprendizaje'); learning.clicked.connect(self._open_learned_patterns)
+        prefs=QPushButton('Preferencias'); prefs.clicked.connect(self._prefs); guide=QPushButton('Guía rápida'); guide.clicked.connect(self._guide); head.addWidget(self.review_btn); head.addWidget(learning); head.addWidget(prefs); head.addWidget(guide); root.addLayout(head)
         paths=QGroupBox('1. Elige las carpetas'); pl=QVBoxLayout(paths); self.input_edit=QLineEdit(); self.input_edit.setPlaceholderText('Carpeta donde están tus vídeos')
         self.dest_edit=QLineEdit(); self.dest_edit.setPlaceholderText('Opcional: déjalo vacío para guardar en la misma carpeta')
         pl.addLayout(self._pathrow('Mis vídeos',self.input_edit,self._input)); pl.addLayout(self._pathrow('Guardar en',self.dest_edit,self._destination))
@@ -542,6 +634,7 @@ class MainWindow(QMainWindow):
         ReviewDialog(self.database,self).exec_()
         self.review_btn.setEnabled(bool(self.database.list_pending_reviews()))
     def _prefs(self): PreferencesDialog(self.database,self).exec_()
+    def _open_learned_patterns(self): LearnedPatternsDialog(self.database,self).exec_()
     def _guide(self):
         d=QDialog(self); d.setWindowTitle('Guía rápida'); d.resize(560,430); layout=QVBoxLayout(d); b=QTextBrowser()
         b.setHtml("<h2>Organiza en un solo paso</h2><ol><li>Selecciona la carpeta donde están tus vídeos.</li><li>Elige un destino distinto o déjalo vacío para usar la misma carpeta.</li><li>Pulsa <b>Organizar mi biblioteca</b>. MediaRename analiza nombres, identifica series y novelas, crea las carpetas y mueve los archivos reconocidos.</li><li>Al terminar, muestra los capítulos faltantes por serie, temporada o novela.</li></ol><h3>Archivos dudosos</h3><p>No se mueven ni se renombran. Permanecen en su ubicación original hasta que confirmes manualmente si son una serie o novela.</p><h3>Ejemplo</h3><p>Banshee / Banshee T1 / 01-Banshee T1.mkv</p><p>Los destinos ocupados nunca se sobrescriben. En Preferencias puedes cambiar los nombres y formatos; no necesitas hacerlo para empezar.</p>")
