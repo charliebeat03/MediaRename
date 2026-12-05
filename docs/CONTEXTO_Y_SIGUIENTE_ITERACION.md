@@ -188,3 +188,6 @@
 - Primera CI de la PR #23: ejecución `47531462466`. Linux detectó dos fallos en la prueba parametrizada v1/v2: el fixture no contenía alias/reglas/identificaciones/episodios porque esas tablas y registros aún no existían en esas versiones, pero la aserción los exigía como si fueran datos históricos. La lógica de migración no falló.
 - Corrección en el SHA `92863cf3b305feaa4c0b216e8b3c87e61e2b213c`: las pruebas ahora verifican que los datos de las tablas añadidas en v3 se conservan para v3/v4 y que esas tablas quedan vacías, sin inventar filas, para v1/v2.
 - Nueva ejecución CI `47531562771` sobre el SHA actualizado: en cola/en curso. Mantener la PR abierta hasta validar Windows, Linux y build portable.
+
+- Segunda CI de PR #23, ejecución `47531562771`: Windows y Linux fallaron por la misma aserción de segunda apertura. La primera validación ya era correcta; el error estaba en el bloque final, que exigía una fila en `aliases` y `learned_rules` para v1/v2 aunque esas tablas se introducen en v3 y correctamente permanecían vacías. Resultado: 149 pruebas pasaron y 2 fallaron por esa expectativa incorrecta.
+- Corrección adicional en el SHA `c55a60249e15a9888c30e8d3e418f53f853427cd`: la comprobación de segunda apertura ahora espera una fila para v3/v4 y cero para v1/v2. La PR sigue abierta; exigir CI completa sobre el SHA actualizado antes de fusionar.
