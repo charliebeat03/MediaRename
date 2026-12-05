@@ -799,11 +799,17 @@ def test_cross_volume_copy_preserves_source_changed_during_copy(tmp_path, monkey
             # Misma longitud: una simple comparación de tamaño no detectaría el cambio.
             source.write_bytes(b'B' * 64)
 
-    with pytest.raises(OSError, match='cambió durante la copia'):
+    # En Windows el descriptor abierto bloquea la escritura concurrente y
+    # source.write_bytes() falla con WinError 32. En POSIX la escritura puede
+    # completarse y la validación de identidad/metadata detecta el cambio.
+    with pytest.raises(OSError):
         Organizer._move_without_overwrite(source, destination, copy_progress_callback=mutate_after_first_chunk)
 
     assert source.is_file()
-    assert source.read_bytes() == b'B' * 64
+    if os.name == 'nt':
+        assert source.read_bytes() == b'A' * 64
+    else:
+        assert source.read_bytes() == b'B' * 64
     # El destino parcial de esta operación se limpia, sin tocar el original.
     assert not destination.exists()
 
