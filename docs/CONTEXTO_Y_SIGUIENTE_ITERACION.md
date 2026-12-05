@@ -36,15 +36,17 @@
 - Corrección propuesta en esta rama: anteponer `[Serie]` o `[Novela]` a cada grupo en TXT y en el resumen emergente. No cambia identificación, movimientos, rutas ni datos existentes.
 - Pruebas sintéticas añadidas: serie y novela llamadas `Aurora`, ambas con capítulos faltantes, siguen siendo dos grupos y el TXT distingue `[Serie] Aurora - Temporada 1` de `[Novela] Aurora`; alias homónimos de distinto tipo permanecen asociados a IDs distintos y el alias compartido se excluye del mapa automático ambiguo.
 - PR #16 fusionada con CI Windows/Linux y build portable aprobadas sobre el SHA final indicado arriba. No cambia el reconocimiento ni las rutas de archivos.
+- PR #17: ventanas de revisión y preferencias adaptables al monitor; contenido desplazable y botones fijos visibles; pruebas Qt offscreen. Fusionada el 2026-12-05 en `a275d4dde66d4b5b0c6f1453d8857709bb42f4a2`. CI Windows, Ubuntu y build portable Windows x64 aprobadas sobre el SHA final `ffe1a3178f2408ffa8b525f1c769805afe36067c`.
 
 ## Iteración actual: diálogos adaptables a la pantalla
 - Hallazgo informado por el usuario: la ventana de revisión de archivos dudosos quedaba parcialmente fuera de pantalla; al intentar moverla se perdía parte de la ventana. Preferencias era demasiado alta y exigía ajustar manualmente el tamaño con las teclas de Windows.
 - Trabajo en PR #17: helper común para limitar tamaño y posición al área disponible del monitor; contenido desplazable con barra vertical en revisión y preferencias; botones principales siempre visibles; diálogos adaptables a pantallas pequeñas sin exigir atajos de Windows.
 - Se añaden pruebas Qt en modo offscreen para verificar que ambas ventanas respetan los límites del monitor y contienen un área desplazable.
-- PR #17 y CI: pendientes. No fusionar hasta Windows/Linux y build portable pasen sobre el SHA final.
+- PR #17 fusionada tras pasar Windows/Linux y build portable. Los botones Guardar/Cancelar y las acciones de revisión quedan fuera del área desplazable para que permanezcan accesibles.
 
 ## Siguiente trabajo después de PR #17
-1. Auditar operaciones de movimiento y reversión: destino creado concurrentemente, symlinks, directorios, permisos, cancelación, copia parcial entre volúmenes, cierre tras copiar y antes de borrar el original, cierre tras borrar el original y antes de actualizar SQLite, y conflictos al restaurar.
+1. Inspeccionar la experiencia real de diálogos en resoluciones bajas y monitores con escala DPI alta mediante pruebas de geometría Qt; ajustar solo si las pruebas revelan desbordamientos.
+2. Auditar operaciones de movimiento y reversión: destino creado concurrentemente, symlinks, directorios, permisos, cancelación, copia parcial entre volúmenes, cierre tras copiar y antes de borrar el original, cierre tras borrar el original y antes de actualizar SQLite, y conflictos al restaurar.
 4. Revisar migraciones de esquemas v1-v4, ya que la prueba existente cubre v5→v6 y no basta para afirmar compatibilidad con cualquier base antigua.
 5. Solo después de cerrar fallos críticos valorar RC4.8, generar ZIP portable nuevo, comprobar su integridad y SHA-256. No cambiar ni borrar la base de datos del usuario.
 
