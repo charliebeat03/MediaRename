@@ -1284,3 +1284,213 @@ def test_recovery_marks_inaccessible_final_path_for_manual_review(tmp_path, monk
     assert media['status'] == 'scanned'
     history = db.get_operation_history(operation_id)
     assert history[-1]['event_type'] == 'recovery_needs_review'
+
+
+def test_recovery_state_matrix_preserves_paths_database_and_history(tmp_path):
+    scenarios = (
+        ('source_only', 'failed', 'confirmed'),
+        ('destination_only', 'completed', 'organized'),
+        ('both', 'needs_review', 'confirmed'),
+        ('neither', 'needs_review', 'confirmed'),
+    )
+    for scenario, expected_operation_status, expected_media_status in scenarios:
+        case = tmp_path / scenario
+        case.mkdir()
+        db = Database(case / 'db.sqlite')
+        info = Identification(str(case / 'input.mp4'), 'Show', 1, 1, 'series', 'S01E01', 99, 'confirmed')
+        job, source = _scan(db, case, 'input.mp4', info)
+        destination = case / 'dest' / 'input.mp4'
+        destination.parent.mkdir()
+        if scenario in {'destination_only', 'both'}:
+            destination.write_bytes(b'video-fixture')
+        if scenario in {'destination_only', 'neither'}:
+            source.unlink()
+        elif scenario == 'both':
+            destination.write_bytes(b'unrelated-copy')
+
+        operation_id = _running_operation(db, 1, source, destination)
+        messages = Organizer(db).recover_interrupted()
+        operation = db.get_file_operation(operation_id)
+        assert operation['status'] == expected_operation_status
+        assert messages
+        if scenario in {'source_only', 'both'}:
+            assert source.is_file() and source.read_bytes() == b'video-fixture'
+        else:
+            assert not source.exists()
+        if scenario == 'both':
+            assert destination.is_file() and destination.read_bytes() == b'unrelated-copy'
+        elif scenario == 'destination_only':
+            assert destination.is_file() and destination.read_bytes() == b'video-fixture'
+        else:
+            assert not destination.exists()
+
+        with db.connect() as conn:
+            media = conn.execute('SELECT current_path,status FROM media_files WHERE id=1').fetchone()
+            events = [row['event_type'] for row in conn.execute(
+                'SELECT event_type FROM operation_history WHERE operation_id=? ORDER BY id',
+                (operation_id,),
+            ).fetchall()]
+        assert media['status'] == expected_media_status
+        assert media['current_path'] == (
+            str(destination) if scenario == 'destination_only' else str(source)
+        )
+        assert f"recovery_{expected_operation_status}" in events
+
+
+def test_recovery_rechecks_nonregular_objects_created_after_presence_snapshot(tmp_path, monkeypatch):
+    real_presence = Organizer._path_presence
+    for location in ('source', 'destination'):
+        for object_kind in ('dangling_symlink', 'directory'):
+            case = tmp_path / location / object_kind
+            case.mkdir(parents=True)
+            db = Database(case / 'db.sqlite')
+            info = Identification(str(case / 'input.mp4'), 'Show', 1, 1, 'series', 'S01E01', 99, 'confirmed')
+            job, source = _scan(db, case, 'input.mp4', info)
+            destination = case / 'dest' / 'input.mp4'
+            destination.parent.mkdir()
+            target = case / 'external-target.mp4'
+            target.write_bytes(b'external-data')
+            occupied = source if location == 'source' else destination
+            injected = False
+
+            def replace_after_snapshot(path):
+                nonlocal injected
+                result = real_presence(path)
+                should_inject = (
+                    not injected and path == occupied
+                    and ((location == 'source' and result is True)
+                         or (location == 'destination' and result is False))
+                )
+                if should_inject:
+                    if location == 'source':
+                        occupied.unlink()
+                    if object_kind == 'dangling_symlink':
+                        occupied.symlink_to(case / 'missing-target.mp4')
+                    else:
+                        occupied.mkdir()
+                    injected = True
+                return result
+
+            monkeypatch.setattr(Organizer, '_path_presence', staticmethod(replace_after_snapshot))
+            operation_id = _running_operation(db, 1, source, destination)
+            try:
+                messages = Organizer(db).recover_interrupted()
+            except (OSError, NotImplementedError):
+                if object_kind != 'dangling_symlink':
+                    raise
+                monkeypatch.setattr(Organizer, '_path_presence', staticmethod(real_presence))
+                continue
+            finally:
+                monkeypatch.setattr(Organizer, '_path_presence', staticmethod(real_presence))
+
+            operation = db.get_file_operation(operation_id)
+            assert injected
+            assert operation['status'] == 'needs_review'
+            assert messages
+            if object_kind == 'dangling_symlink':
+                assert occupied.is_symlink()
+                assert not (case / 'missing-target.mp4').exists()
+            else:
+                assert occupied.is_dir()
+            assert target.read_bytes() == b'external-data'
+            with db.connect() as conn:
+                media = conn.execute(
+                    'SELECT current_path,status FROM media_files WHERE id=1'
+                ).fetchone()
+                events = [row['event_type'] for row in conn.execute(
+                    'SELECT event_type FROM operation_history WHERE operation_id=? ORDER BY id',
+                    (operation_id,),
+                ).fetchall()]
+            assert media['current_path'] == str(source)
+            assert media['status'] == 'confirmed'
+            assert 'recovery_needs_review' in events
+
+
+def test_interrupted_reversal_state_matrix_preserves_media_state_and_history(tmp_path):
+    scenarios = (
+        ('source_only', 'failed', 'organized'),
+        ('destination_only', 'completed', 'restored'),
+        ('both', 'needs_review', 'organized'),
+        ('neither', 'needs_review', 'organized'),
+    )
+    for scenario, expected_operation_status, expected_media_status in scenarios:
+        case = tmp_path / scenario
+        case.mkdir()
+        db = Database(case / 'db.sqlite')
+        info = Identification(str(case / 'input.mp4'), 'Show', 1, 1, 'series', 'S01E01', 99, 'confirmed')
+        job, original_path = _scan(db, case, 'input.mp4', info)
+        organizer = Organizer(db)
+        moved, errors = organizer.execute(organizer.build_plan(job))
+        assert moved == 1 and not errors
+        original_operation = db.list_file_operations()[0]
+        organized_path = Path(original_operation['destination_path'])
+        reversal_id = db.begin_reversal(original_operation)
+
+        if scenario == 'destination_only':
+            organized_path.replace(original_path)
+        elif scenario == 'both':
+            original_path.write_bytes(b'unrelated-original-path')
+        elif scenario == 'neither':
+            organized_path.unlink()
+
+        messages = organizer.recover_interrupted()
+        reversal = db.get_file_operation(reversal_id)
+        assert reversal['status'] == expected_operation_status
+        assert messages
+        if scenario in {'source_only', 'both'}:
+            assert organized_path.is_file() and organized_path.read_bytes() == b'video-fixture'
+        else:
+            assert not organized_path.exists()
+        if scenario == 'destination_only':
+            assert original_path.is_file() and original_path.read_bytes() == b'video-fixture'
+        elif scenario == 'both':
+            assert original_path.is_file() and original_path.read_bytes() == b'unrelated-original-path'
+        else:
+            assert not original_path.exists()
+
+        with db.connect() as conn:
+            media = conn.execute(
+                'SELECT current_path,status FROM media_files WHERE id=1'
+            ).fetchone()
+            events = [row['event_type'] for row in conn.execute(
+                'SELECT event_type FROM operation_history WHERE operation_id=? ORDER BY id',
+                (reversal_id,),
+            ).fetchall()]
+        assert media['status'] == expected_media_status
+        assert media['current_path'] == (
+            str(original_path) if scenario == 'destination_only' else str(organized_path)
+        )
+        assert f"recovery_{expected_operation_status}" in events
+
+
+def test_cross_volume_move_preserves_source_if_destination_is_replaced_during_metadata_copy(tmp_path, monkeypatch):
+    import mediarename.core.organizer as organizer_module
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+    job, source = _scan(db, tmp_path, path.name, info)
+    organizer = Organizer(db)
+    plan = organizer.build_plan(job)
+    destination = Path(plan[0].destination)
+    _force_cross_volume_stats(monkeypatch, source, destination)
+
+    displaced_copy = destination.with_name(destination.name + '.displaced')
+    def replace_destination(_source, target, *args, **kwargs):
+        # Mantener vivo el inode desplazado evita que el FS lo recicle para
+        # el archivo externo y vuelve determinista la prueba de identidad.
+        target.replace(displaced_copy)
+        target.write_bytes(b'foreign-replacement')
+
+    monkeypatch.setattr(organizer_module.shutil, 'copystat', replace_destination)
+    moved, errors = organizer.execute(plan)
+
+    assert moved == 0 and errors
+    assert source.is_file() and source.read_bytes() == b'video-fixture'
+    assert destination.is_file() and destination.read_bytes() == b'foreign-replacement'
+    assert displaced_copy.is_file() and displaced_copy.read_bytes() == b'video-fixture'
+    operation = db.list_file_operations()[0]
+    assert operation['status'] == 'needs_review'
+    with db.connect() as conn:
+        media = conn.execute('SELECT current_path,status FROM media_files WHERE id=1').fetchone()
+    assert media['current_path'] == str(source)
+    assert media['status'] == 'confirmed'

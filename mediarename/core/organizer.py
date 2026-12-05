@@ -274,6 +274,21 @@ class Organizer:
                     shutil.copystat(source, destination, follow_symlinks=False)
                 except OSError:
                     pass
+                # La copia de metadatos puede ceder el control a otro proceso.
+                # Verificar de nuevo que el destino siga siendo el archivo creado
+                # por esta operación antes de retirar el original.
+                try:
+                    final_destination = os.lstat(os.fspath(destination))
+                except OSError as exc:
+                    raise OSError('No se pudo volver a verificar el destino antes de retirar el original.') from exc
+                reparse_flag = getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0)
+                if (
+                    Organizer._stat_identity(final_destination) != created_identity
+                    or not stat.S_ISREG(final_destination.st_mode)
+                    or (reparse_flag and getattr(final_destination, 'st_file_attributes', 0) & reparse_flag)
+                    or int(final_destination.st_size) != copied_bytes
+                ):
+                    raise OSError('El destino fue sustituido o cambió antes de retirar el original; se conserva.')
                 if cancel_event is not None and cancel_event.is_set():
                     raise MoveCancelled('Movimiento cancelado antes de retirar el original.')
                 # Última comprobación justo antes del unlink. No borrar una ruta
@@ -571,14 +586,26 @@ class Organizer:
                 continue
             source_exists = source.is_file() and not source.is_symlink()
             destination_exists = destination.is_file() and not destination.is_symlink()
+            # Revalidar presencia después de clasificar el tipo. Si otro proceso
+            # creó/reemplazó un objeto entre la primera inspección y estas
+            # comprobaciones, no tratar una ruta no regular como simplemente ausente.
+            source_presence_after = Organizer._path_presence(source)
+            destination_presence_after = Organizer._path_presence(destination)
+            presence_changed = (
+                source_presence_after is None
+                or destination_presence_after is None
+                or source_presence_after != source_present
+                or destination_presence_after != destination_present
+            )
             unsafe_path = (
-                (source_present and not source_exists)
+                presence_changed
+                or (source_present and not source_exists)
                 or (destination_present and not destination_exists)
             )
             if unsafe_path:
-                detail = 'Una de las rutas contiene un enlace simbólico o un objeto que no es un archivo regular. Requiere revisión manual.'
+                detail = 'Una ruta cambió durante la inspección, no se pudo verificar o contiene un enlace simbólico/objeto no regular. Requiere revisión manual.'
                 self.database.reconcile_operation(operation['id'], 'needs_review', detail)
-                messages.append(f"#{operation['id']}: ruta no regular o enlace simbólico; no se modificó ningún archivo.")
+                messages.append(f"#{operation['id']}: ruta no regular, enlace simbólico o cambio durante la inspección; no se modificó ningún archivo.")
             elif source_exists and not destination_exists:
                 detail = 'Recuperación: el origen existe y el destino no; el movimiento no llegó a completarse.'
                 self.database.reconcile_operation(operation['id'], 'failed', detail)
