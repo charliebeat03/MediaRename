@@ -350,3 +350,35 @@
 3. Revisar carreras de sustitución de ruta entre la inspección y la reconciliación. Documentar las limitaciones de las APIs de rutas de Python/Windows; no afirmar protección absoluta si no se usan primitivas atómicas por descriptor.
 4. En cada prueba verificar bytes, existencia/tipo de ambos objetos, estado de operación, `media_files.current_path` e historial; nunca borrar contenido ajeno.
 5. PR pequeña, CI Windows/Linux y build portable sobre el SHA exacto. Mantener RC4.8 bloqueada hasta cerrar la auditoría crítica.
+
+
+## Seguimiento adicional: recuperación y copia entre volúmenes (diciembre 2026)
+
+### Integración de pruebas directas en main
+- Tras cerrar PR #29, se añadieron directamente a `main` dos commits de pruebas por un error al seleccionar la rama: `79ba53080a4c021cb6aef336f4071521136a195c` y `bbcd5631ef2ed3c84cacc6670bb3de94b4721c76`.
+- Añaden cobertura de symlinks colgantes y directorios en origen/destino durante recuperación. El segundo commit corrige el comportamiento de los casos donde Windows no permite crear symlinks, de modo que no se omitan las pruebas de directorios.
+- CI del SHA final `bbcd5631ef2ed3c84cacc6670bb3de94b4721c76`, ejecución `47568175137`: Ubuntu/Linux, Windows y build portable Windows x64 completados correctamente.
+- Estos commits cambiaron solo pruebas, no código de producción ni datos. Se registra expresamente que fueron directos a main por error; el flujo normal vuelve a ser rama + PR.
+
+### Iteración completada: PR #30, matriz de recuperación y carreras de sustitución
+- PR: https://github.com/charliebeat03/MediaRename/pull/30
+- Rama: `audit/recovery-state-matrix-and-races`.
+- SHA exacto validado: `2783b7cc238f88664bc18c86da27b97c6d650e96`.
+- CI ejecución `47569951575`: Windows, Ubuntu/Linux y build portable Windows x64 completados correctamente sobre el mismo SHA. La suite Linux reportó 165 pruebas aprobadas.
+- Artefacto CI temporal `MediaRename-Windows-x64`: 40,957,361 bytes; SHA-256 `4af3caed8c70fce7d6c2adbf559b8c2fb5e41f181200cf10dc01ae5a1b53c8dc`; artefacto ID `15954036350`, caduca el 2027-01-04. Es un artefacto de CI, no una RC publicada.
+- Amplía la matriz de recuperación de movimientos y reversiones a los cuatro estados: solo origen, solo destino, ambos presentes y ambos ausentes. Comprueba bytes, rutas, estado de operación, `media_files.current_path/status` e historial.
+- Añade sustitución de rutas por symlink colgante o directorio después de la primera inspección, en origen y destino. La recuperación vuelve a comprobar presencia y deriva cambios/no verificables a `needs_review`.
+- En copia entre volúmenes, revalida identidad, tipo y tamaño del destino después de copiar metadatos y antes de retirar el original. La prueba sustituye el destino durante `copystat` y exige conservar el original, preservar el archivo externo y dejar la operación en revisión.
+- Durante CI se corrigieron expectativas incorrectas de fixtures y se hizo determinista la prueba de sustitución manteniendo vivo el archivo desplazado; las validaciones finales corresponden al SHA indicado arriba.
+- PR #30 fusionada con squash en `82a0c2fdb58b34c65d7248d2d52620badd3809e4`.
+- No se calcularon hashes de medios, no se cambió el esquema SQLite y no se accedió a datos personales. Las comprobaciones reducen carreras, pero no hacen atómica una secuencia de filesystem frente a un proceso hostil que sustituya rutas después de la última inspección.
+- RC4.8 sigue sin publicarse; RC4.7 continúa siendo la última versión oficial.
+
+## Siguiente iteración: auditoría agrupada de ejecución y reversión ante sustituciones concurrentes
+1. Revisar conjuntamente `Organizer.execute()`, `reverse()` y `_move_without_overwrite()` después de PR #30, buscando ventanas entre validación, movimiento físico, limpieza y sincronización SQLite.
+2. Cubrir por pruebas sustitución del origen y del destino durante reversión, incluidos symlink colgante, directorio, archivo ajeno y fallo de permisos al volver a inspeccionar; comprobar que nunca se borra un objeto no creado por la operación.
+3. Cubrir cancelación y excepciones después de completar el movimiento físico y antes de sincronizar SQLite, tanto al organizar como al restaurar. Verificar recuperación, estado, ruta actual e historial.
+4. Revisar la consistencia entre el identificador del objeto creado, el estado de la operación y la limpieza tras fallos. Si la lógica existente es segura, añadir pruebas sin cambios innecesarios de producción.
+5. Ejecutar un grupo amplio de regresiones en una sola PR, con fixtures aislados, sin hashes de contenido ni acceso a datos locales.
+6. CI Windows/Linux y build portable Windows x64 deben pasar sobre el SHA exacto antes de fusionar.
+7. Después de esta tanda, realizar una revisión global de versiones, migraciones, configuración portable, conservación de datos, identificación de nombres y empaquetado. Mantener RC4.8 bloqueada hasta cerrar hallazgos críticos y verificar el ZIP final.
