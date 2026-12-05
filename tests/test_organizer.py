@@ -779,3 +779,79 @@ def test_reversal_remains_recoverable_when_database_sync_fails_after_restore(tmp
         media = conn.execute('SELECT current_path,status FROM media_files').fetchone()
     assert media['current_path'] == str(source)
     assert media['status'] == 'restored'
+
+
+
+def test_cross_volume_copy_preserves_source_changed_during_copy(tmp_path, monkeypatch):
+    import pytest
+    source = tmp_path / 'source.mkv'
+    destination_dir = tmp_path / 'library'
+    destination_dir.mkdir()
+    destination = destination_dir / 'source.mkv'
+    source.write_bytes(b'A' * 64)
+    _force_cross_volume_stats(monkeypatch, source, destination)
+    changed = False
+
+    def mutate_after_first_chunk(done, total):
+        nonlocal changed
+        if not changed:
+            changed = True
+            # Misma longitud: una simple comparación de tamaño no detectaría el cambio.
+            source.write_bytes(b'B' * 64)
+
+    with pytest.raises(OSError, match='cambió durante la copia'):
+        Organizer._move_without_overwrite(source, destination, copy_progress_callback=mutate_after_first_chunk)
+
+    assert source.is_file()
+    assert source.read_bytes() == b'B' * 64
+    # El destino parcial de esta operación se limpia, sin tocar el original.
+    assert not destination.exists()
+
+
+def test_cross_volume_copy_preserves_replacement_at_source_path(tmp_path, monkeypatch):
+    import pytest
+    source = tmp_path / 'source.mkv'
+    destination_dir = tmp_path / 'library'
+    destination_dir.mkdir()
+    destination = destination_dir / 'source.mkv'
+    source.write_bytes(b'original-content')
+    _force_cross_volume_stats(monkeypatch, source, destination)
+    replaced = False
+
+    def replace_source_after_copy(done, total):
+        nonlocal replaced
+        if not replaced:
+            replaced = True
+            replacement = source.with_suffix('.replacement')
+            replacement.write_bytes(b'new-file')
+            replacement.replace(source)
+
+    with pytest.raises(OSError, match='(cambió|sustituida)'):
+        Organizer._move_without_overwrite(source, destination, copy_progress_callback=replace_source_after_copy)
+
+    assert source.read_bytes() == b'new-file'
+    # El original copiado queda en destino para revisión, no se elimina el archivo nuevo.
+    assert destination.is_file()
+    assert destination.read_bytes() == b'original-content'
+
+
+def test_cross_volume_copy_refuses_dangling_destination_symlink(tmp_path, monkeypatch):
+    import pytest
+    source = tmp_path / 'source.mkv'
+    destination_dir = tmp_path / 'library'
+    destination_dir.mkdir()
+    destination = destination_dir / 'source.mkv'
+    source.write_bytes(b'original')
+    target = tmp_path / 'missing-target.mkv'
+    try:
+        destination.symlink_to(target)
+    except (OSError, NotImplementedError):
+        pytest.skip('El entorno no permite crear enlaces simbólicos.')
+    _force_cross_volume_stats(monkeypatch, source, destination)
+
+    with pytest.raises(FileExistsError):
+        Organizer._move_without_overwrite(source, destination)
+
+    assert source.read_bytes() == b'original'
+    assert destination.is_symlink()
+    assert not target.exists()
