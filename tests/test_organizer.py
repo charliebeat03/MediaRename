@@ -1051,3 +1051,140 @@ def test_recovery_rechecks_destination_type_without_following_last_moment_symlin
         media = conn.execute('SELECT current_path,status FROM media_files WHERE id=1').fetchone()
     assert media['current_path'] == str(source)
     assert media['status'] == 'scanned'
+
+
+def test_execute_permission_denied_creating_destination_directory_preserves_original(tmp_path, monkeypatch):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+    job, source = _scan(db, tmp_path, path.name, info)
+    organizer = Organizer(db)
+    plan = organizer.build_plan(job)
+    destination = Path(plan[0].destination)
+    original_mkdir = Path.mkdir
+
+    def deny_destination_directory(self, *args, **kwargs):
+        if self == destination.parent:
+            raise PermissionError('acceso denegado al crear la carpeta')
+        return original_mkdir(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'mkdir', deny_destination_directory)
+    moved, errors = organizer.execute(plan)
+
+    assert moved == 0 and errors
+    assert source.is_file() and source.read_bytes() == b'video-fixture'
+    assert not destination.exists()
+    operation = db.list_file_operations()[0]
+    assert operation['status'] == 'failed'
+    with db.connect() as conn:
+        media = conn.execute('SELECT current_path FROM media_files WHERE id=1').fetchone()
+    assert media['current_path'] == str(source)
+
+
+def test_execute_permission_denied_reading_source_preserves_original(tmp_path, monkeypatch):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+    job, source = _scan(db, tmp_path, path.name, info)
+    organizer = Organizer(db)
+    plan = organizer.build_plan(job)
+    destination = Path(plan[0].destination)
+    _force_cross_volume_stats(monkeypatch, source, destination)
+    original_open = Path.open
+
+    def deny_source_read(self, mode='r', *args, **kwargs):
+        if self == source and mode == 'rb':
+            raise PermissionError('acceso denegado al leer el original')
+        return original_open(self, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'open', deny_source_read)
+    moved, errors = organizer.execute(plan)
+
+    assert moved == 0 and errors
+    assert source.is_file() and source.read_bytes() == b'video-fixture'
+    assert not destination.exists()
+    assert db.list_file_operations()[0]['status'] == 'failed'
+
+
+def test_execute_permission_denied_creating_destination_file_preserves_original(tmp_path, monkeypatch):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+    job, source = _scan(db, tmp_path, path.name, info)
+    organizer = Organizer(db)
+    plan = organizer.build_plan(job)
+    destination = Path(plan[0].destination)
+    _force_cross_volume_stats(monkeypatch, source, destination)
+    original_open = Path.open
+
+    def deny_destination_create(self, mode='r', *args, **kwargs):
+        if self == destination and mode == 'xb':
+            raise PermissionError('acceso denegado al crear el destino')
+        return original_open(self, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'open', deny_destination_create)
+    moved, errors = organizer.execute(plan)
+
+    assert moved == 0 and errors
+    assert source.is_file() and source.read_bytes() == b'video-fixture'
+    assert not destination.exists()
+    assert db.list_file_operations()[0]['status'] == 'failed'
+
+
+def test_cross_volume_permission_denied_removing_original_cleans_only_its_copy(tmp_path, monkeypatch):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+    job, source = _scan(db, tmp_path, path.name, info)
+    organizer = Organizer(db)
+    plan = organizer.build_plan(job)
+    destination = Path(plan[0].destination)
+    _force_cross_volume_stats(monkeypatch, source, destination)
+    original_unlink = Path.unlink
+
+    def deny_source_removal(self, *args, **kwargs):
+        if self == source:
+            raise PermissionError('archivo original bloqueado por otro proceso')
+        return original_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'unlink', deny_source_removal)
+    moved, errors = organizer.execute(plan)
+
+    assert moved == 0 and errors
+    assert source.is_file() and source.read_bytes() == b'video-fixture'
+    # La copia creada por esta operación se limpia porque el original sigue intacto.
+    assert not destination.exists()
+    operation = db.list_file_operations()[0]
+    assert operation['status'] == 'failed'
+
+
+def test_reverse_permission_denied_removing_organized_file_keeps_both_copies_for_review(tmp_path, monkeypatch):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+    job, source = _scan(db, tmp_path, path.name, info)
+    organizer = Organizer(db)
+    moved, errors = organizer.execute(organizer.build_plan(job))
+    assert moved == 1 and not errors
+    original = db.list_file_operations()[0]
+    organized = Path(original['destination_path'])
+    original_unlink = Path.unlink
+
+    def deny_organized_removal(self, *args, **kwargs):
+        if self == organized:
+            raise PermissionError('archivo organizado bloqueado por otro proceso')
+        return original_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'unlink', deny_organized_removal)
+    ok, message = organizer.reverse(original['id'])
+
+    assert not ok and 'revisión manual' in message
+    assert organized.is_file() and organized.read_bytes() == b'video-fixture'
+    assert source.is_file() and source.read_bytes() == b'video-fixture'
+    reversal = db.list_file_operations()[0]
+    assert reversal['operation_type'] == 'move_back'
+    assert reversal['status'] == 'needs_review'
+    with db.connect() as conn:
+        media = conn.execute('SELECT current_path,status FROM media_files WHERE id=1').fetchone()
+    assert media['current_path'] == str(organized)
+    assert media['status'] == 'organized'
