@@ -64,3 +64,12 @@
 - No afirmar pruebas con archivos reales si solo se usaron fixtures sintéticos.
 - Documentar en este archivo qué se completó, qué commit/PR lo contiene y qué sigue.
 - Nunca fusionar una PR hasta validar el SHA exacto en Windows/Linux y el empaquetado portable cuando el workflow lo incluya.
+
+
+## Iteración en curso: endurecimiento de copia entre volúmenes
+- Auditoría de `_move_without_overwrite()` encontró que comparar solo tamaños no detectaba una modificación del archivo original con igual longitud durante la copia. También se usaba `Path.exists()`, que no detecta symlinks colgantes, y la limpieza del destino parcial no verificaba la identidad del objeto antes de borrarlo.
+- Rama de trabajo: `fix/cross-volume-copy-integrity`.
+- Cambio propuesto: abrir el origen una sola vez, comparar identidad y metadatos del descriptor antes/después de copiar, comprobar que la ruta siga apuntando al mismo archivo justo antes de retirar el original y limpiar el destino solo si conserva la identidad del archivo creado por esta operación. Los destinos existentes incluyen symlinks colgantes.
+- Pruebas nuevas: modificación de contenido con tamaño idéntico durante la copia; sustitución del origen durante la copia; symlink colgante en el destino. La sustitución del origen conserva el archivo nuevo y deja la copia previa en destino para revisión.
+- Esta iteración aún no se considera validada hasta que pasen CI Windows/Linux y build portable sobre el SHA exacto de la PR.
+- Siguiente: revisar rutas padre con symlinks, carrera al cancelar hard-link, fallos de permisos y recuperación de destinos parciales.
