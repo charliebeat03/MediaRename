@@ -79,8 +79,10 @@ def extract_title_candidate(filename: str) -> str:
         r'\b(?:cap[ií]tulo|cap|episodio|episode|ep)\s*[-_. ]*0*\d{1,4}\b',
         r'(?<![a-z0-9])t\s*0*\d{1,2}(?![a-z0-9])',
         r'(?<![a-z0-9])s\s*0*\d{1,2}(?![a-z0-9])',
-        r'(?<![a-z0-9])0*\d{1,3}\s*(?:t|s)\s*0*\d{1,2}(?!\d)',
-        r'(?<![a-z0-9])(?:t|s|temp(?:orada)?|season)\s*0*\d{1,2}\s*[-_. ]+\s*0*\d{1,4}(?!\d)',
+        r'(?<![a-z0-9])(?:su|sess(?:ion)?)\s*0*\d{1,2}(?!\d)',
+        r'(?<![a-z0-9])e\s*0*\d{1,4}(?!\d)',
+        r'(?<![a-z0-9])0*\d{1,3}\s*(?:su|sess(?:ion)?|t|s)\s*0*\d{1,2}(?!\d)',
+        r'(?<![a-z0-9])(?:su|sess(?:ion)?|t|s|temp(?:orada)?|season|session)\s*0*\d{1,2}\s*[-_. ]+\s*0*\d{1,4}(?!\d)',
         r'(?<![a-z0-9])[1-9]\d?\s*[-_.]\s*0*\d{1,4}(?!\d)',
     )
     for pattern in marker_patterns:
@@ -166,11 +168,11 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
     # no estén contiguos y extrae el título quitando los marcadores.
     if not any(item['season'] is not None for item in matches):
         season_markers = list(re.finditer(
-            r'(?i)(?<![a-z0-9])(?:s|t)\s*0*(\d{1,2})(?!\d)|\b(?:temporada|season)\s*0*(\d{1,2})\b|\b0*(\d{1,2})\s*(?:ª|a|ra)?\s*temporada\b',
+            r'(?i)(?<![a-z0-9])(?:su|sess(?:ion)?|s|t)\s*0*(\d{1,2})(?!\d)|\b(?:temporada|season|session)\s*0*(\d{1,2})\b|\b0*(\d{1,2})\s*(?:ª|a|ra)?\s*temporada\b',
             name,
         ))
         episode_markers = list(re.finditer(
-            r'(?i)\b(?:cap[ií]tulo|cap|episodio|episode|ep)\s*[-_. ]*0*(\d{1,4})(?!\d)',
+            r'(?i)(?:\b(?:cap[ií]tulo|cap|episodio|episode|ep)\s*[-_. ]*|(?<![a-z0-9])e\s*)0*(\d{1,4})(?!\d)',
             name,
         ))
         if len(season_markers) == 1 and len(episode_markers) == 1:
@@ -199,7 +201,7 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
 
     # "Banshee T3 006", "Banshee S03 6", "Banshee Temp 3 - 006".
     season_then_episode = re.compile(
-        r'(?i)(?<![a-z0-9])(?:T|S|temp(?:orada)?|season)\s*0*(?P<season>\d{1,2})'
+        r'(?i)(?<![a-z0-9])(?:Su|Sess(?:ion)?|T|S|temp(?:orada)?|season|session)\s*0*(?P<season>\d{1,2})'
         r'\s*[-_. ]+\s*0*(?P<episode>\d{1,4})$'
     )
     for match in season_then_episode.finditer(name):
