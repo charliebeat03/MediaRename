@@ -307,7 +307,7 @@ class Database:
         if not normalized:
             raise ValueError('El título no contiene caracteres válidos.')
         with self.connect() as db:
-            review = db.execute("""SELECT r.media_file_id, m.original_name FROM review_items r
+            review = db.execute("""SELECT r.media_file_id, m.original_name, m.current_path FROM review_items r
                 JOIN media_files m ON m.id=r.media_file_id
                 WHERE r.id=? AND r.status='pending'""", (review_id,)).fetchone()
             if not review:
@@ -354,7 +354,8 @@ class Database:
             # Esto permite reconocer formatos nuevos con los mismos marcadores y
             # posiciones numéricas en futuras series o novelas.
             from mediarename.core.learned_patterns import build_pattern, encode_pattern
-            learned_pattern = build_pattern(review['original_name'], title, collection_type, season, episode)
+            learned_pattern = build_pattern(review['original_name'], title, collection_type, season, episode,
+                context_title=Path(review['current_path']).parent.name)
             if learned_pattern:
                 db.execute("""INSERT INTO learned_rules(scope,collection_id,rule_type,rule_value)
                     VALUES('global',NULL,'filename_pattern',?)""",
