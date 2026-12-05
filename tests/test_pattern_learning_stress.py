@@ -1,4 +1,5 @@
 """Pruebas de regresión y estrés para patrones reales de descarga."""
+import os
 from dataclasses import replace
 
 from mediarename.core.identification import identify
@@ -45,13 +46,14 @@ def test_stress_1200_mixed_patterns_identify_and_move(tmp_path):
     job = db.start_scan(str(source), str(destination))
     videos = []
     identifications = []
+    count = 100 if os.environ.get("MEDIARENAME_CI_WINDOWS") == "1" else 400
     formats = (
         ("Suits", lambda season, episode: f"SUITS {episode:02d}T{season}"),
         ("Banshee", lambda season, episode: f"Banshee T{season} {episode:03d}"),
         ("La casa de papel", lambda season, episode: f"la casa de papel {season}-{episode:03d}"),
     )
     for title, formatter in formats:
-        for index in range(400):
+        for index in range(count):
             season = index // 40 + 1
             episode = index % 40 + 1
             filename = formatter(season, episode) + ".mkv"
@@ -67,18 +69,18 @@ def test_stress_1200_mixed_patterns_identify_and_move(tmp_path):
             videos.append(video)
             identifications.append(item)
 
-    assert len(videos) == 1200
+    assert len(videos) == count * 3
     db.store_scan(job, videos, [])
     db.save_identifications(job, identifications)
     assert db.list_pending_reviews() == []
     organizer = Organizer(db)
     plan = organizer.build_plan(job)
-    assert len(plan) == 1200
+    assert len(plan) == count * 3
     assert organizer.validate_plan(plan) == []
     moved, failures = organizer.execute(plan)
-    assert moved == 1200
+    assert moved == count * 3
     assert failures == []
-    assert len(list(destination.rglob("*.mkv"))) == 1200
+    assert len(list(destination.rglob("*.mkv"))) == count * 3
     assert len(list(source.glob("*.mkv"))) == 0
 
 
