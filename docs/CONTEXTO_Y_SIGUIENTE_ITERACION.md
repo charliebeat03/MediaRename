@@ -240,3 +240,6 @@
 
 - Ajuste de prueba antes de validar: la prueba de lectura denegada restaura el método original `Path.open` después de ejecutar la operación, para que la comprobación posterior de los bytes no quede afectada por el monkeypatch de la denegación.
 - SHA actualizado de PR #24: `5cb0a1ac1ee6b11665bc0ee4659c09ddd5d7a477`; nueva CI `47532896162` en cola. La ejecución previa `47532839406` corresponde al SHA anterior y no autoriza la fusión.
+
+- CI inicial de PR #24, ejecución `47532839406`, SHA anterior `81ae57983486ca1934763054866ed6e4e4d77ddd`: Linux falló en la aserción de bytes porque el propio test mantenía parcheado `Path.open` para denegar la lectura y luego intentaba leer el original con ese método. Se corrigió restaurando `Path.open` original después de ejecutar la operación; no fue un fallo de producción.
+- Nueva CI sobre SHA `5cb0a1ac1ee6b11665bc0ee4659c09ddd5d7a477`, ejecución `47532896162`: Windows y Ubuntu/Linux aprobados; build portable Windows x64 en cola. La PR sigue abierta hasta validar el empaquetado.
