@@ -911,7 +911,7 @@ def test_cross_volume_copy_refuses_dangling_destination_symlink(tmp_path, monkey
     with pytest.raises(FileExistsError):
         Organizer._move_without_overwrite(source, destination)
 
-    assert source.read_bytes() == b'video-fixture'
+    assert source.read_bytes() == b'original'
     assert destination.is_symlink()
     assert not target.exists()
 
@@ -1302,7 +1302,7 @@ def test_recovery_state_matrix_preserves_paths_database_and_history(tmp_path):
         destination = case / 'dest' / 'input.mp4'
         destination.parent.mkdir()
         if scenario in {'destination_only', 'both'}:
-            destination.write_bytes(b'original')
+            destination.write_bytes(b'video-fixture')
         if scenario in {'destination_only', 'neither'}:
             source.unlink()
         elif scenario == 'both':
@@ -1314,13 +1314,13 @@ def test_recovery_state_matrix_preserves_paths_database_and_history(tmp_path):
         assert operation['status'] == expected_operation_status
         assert messages
         if scenario in {'source_only', 'both'}:
-            assert source.is_file() and source.read_bytes() == b'original'
+            assert source.is_file() and source.read_bytes() == b'video-fixture'
         else:
             assert not source.exists()
         if scenario == 'both':
             assert destination.is_file() and destination.read_bytes() == b'unrelated-copy'
         elif scenario == 'destination_only':
-            assert destination.is_file() and destination.read_bytes() == b'original'
+            assert destination.is_file() and destination.read_bytes() == b'video-fixture'
         else:
             assert not destination.exists()
 
