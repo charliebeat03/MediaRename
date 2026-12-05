@@ -183,7 +183,7 @@ class OrganizeWorker(QThread):
                 # Una confirmación manual puede enseñar un patrón estructural nuevo.
                 # Solo se aplica si la huella coincide exactamente y el título
                 # queda confirmado por alias/modelo o por la carpeta de colección.
-                learned = title_model.identify_from_learned_pattern(Path(v.full_path).name)
+                learned = title_model.identify_from_learned_pattern(Path(v.full_path).name, parent_name)
                 if learned and (item.status == 'review'
                                 or item.collection_type != learned['collection_type']
                                 or normalize_collection_name(item.title or '') != normalize_collection_name(learned['title'])
