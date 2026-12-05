@@ -572,3 +572,21 @@
 - Commit inicial: `0e858992fb52f0ee2723a9533fc824fa148bcde9`.
 - Pendiente: ejecutar CI Windows/Linux y build portable en el SHA final; revisar resultados y fusionar solo con las tres validaciones aprobadas sobre el mismo SHA.
 - Próxima comprobación: verificar también que el test C# v0.1/v0.2 cubre las tablas v3 ausentes y que la prueba de v4 confirma el valor por defecto y preserva valores existentes, no solo la presencia de la columna. Después continuar con identificación y filesystem global. RC4.8 permanece bloqueada.
+
+
+## Iteración completada: PR #37, fidelidad de snapshots SQLite v1-v3
+- PR: https://github.com/charliebeat03/MediaRename/pull/37
+- SHA validado en CI: `d39d620ea360a295a846757bc011bbe4baeac6a7`; ejecución `47575059914`.
+- Windows, Ubuntu/Linux y build portable Windows x64 completados correctamente sobre el mismo SHA.
+- La prueba histórica ahora elimina `context_signature` de los snapshots v1-v3 y la conserva en v4, verificando que la migración v3→v4 realmente añade la columna y conserva el valor histórico de v4.
+- PR #37 fusionada con squash en `58da8a74db9aae60ceb1a5fe818306e44df9e110`.
+- Artefacto CI portable Windows x64: 40,957,502 bytes; digest publicado por GitHub Actions `sha256:6922ca505deb23c03fb65fb3f8ad5162e29f18b2f2fd347641f7b21707c17b8b`. Artefacto temporal de CI, no release oficial.
+- Solo se usaron fixtures SQLite sintéticos; no se tocó la base personal. RC4.7 sigue siendo la última release oficial.
+
+## Iteración en curso: regresión final de formatos de identificación
+- Rama: `audit/final-identification-regression`, creada desde el merge `58da8a74db9aae60ceb1a5fe818306e44df9e110`.
+- Revisión de `tests/test_identification.py` y `mediarename/core/identification.py`: ya existían pruebas para múltiples formatos, marcadores contradictorios, alias, títulos numéricos, capítulos canónicos y valores cero.
+- Hueco concreto añadido a cubrir: los tres formatos de proveedor documentados explícitamente (`SUITS 04T7`, `Banshee T3 006`, `Banshee 3-005)); variantes Session/Su/Season/Temporada con Episode/Chapter/Capítulo; y protección para que Volume/Vol/Tomo/Parte/Part/Libro/Book no se interpreten como temporada o capítulo.
+- Cambio inicial: nuevas pruebas parametrizadas por bucles en `tests/test_identification.py`; sin cambios de producción previstos salvo que una prueba revele una clasificación incorrecta.
+- Pendiente: ejecutar suite local/CI, corregir cualquier discrepancia real y validar Windows/Linux + portable sobre el SHA exacto. Después continuar con auditoría de migración v2→v3 parcialmente aplicada y revisión integrada de filesystem.
+- RC4.8 sigue sin publicarse; objetivo es cerrar únicamente bloqueos reales y generar el artefacto final cuanto antes, sin saltarse la validación del paquete.
