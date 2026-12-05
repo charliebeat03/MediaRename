@@ -237,3 +237,6 @@
 - SHA de la rama: `81ae57983486ca1934763054866ed6e4e4d77ddd`.
 - CI ejecución `47532839406`: en cola al registrar esta actualización. No fusionar hasta validar Windows, Linux y build portable Windows x64 sobre el SHA exacto.
 - Si todas las pruebas pasan, la conclusión será que estos fallos ya se manejan de forma conservadora; no se añadirá lógica de producción sin un fallo demostrado.
+
+- Ajuste de prueba antes de validar: la prueba de lectura denegada restaura el método original `Path.open` después de ejecutar la operación, para que la comprobación posterior de los bytes no quede afectada por el monkeypatch de la denegación.
+- SHA actualizado de PR #24: `5cb0a1ac1ee6b11665bc0ee4659c09ddd5d7a477`; nueva CI `47532896162` en cola. La ejecución previa `47532839406` corresponde al SHA anterior y no autoriza la fusión.
