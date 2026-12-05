@@ -373,7 +373,7 @@ def test_legacy_csharp_v2_rows_survive_v3_and_v4_migrations(tmp_path):
             "media_file_id INTEGER NOT NULL REFERENCES media_files(id) ON DELETE CASCADE",
             "media_file_id INTEGER NOT NULL REFERENCES media_files(id)",
         )
-    )
+    ).replace(",\n);", "\n);")
     conn.executescript(legacy_schema)
     conn.executescript("""
         CREATE TABLE scan_job_warnings(
