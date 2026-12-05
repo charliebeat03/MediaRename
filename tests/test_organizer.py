@@ -742,7 +742,7 @@ def test_recovery_rejects_dangling_symlinks_and_directories_in_both_paths(tmp_pa
                 try:
                     occupied.symlink_to(case / 'missing-target.mp4')
                 except (OSError, NotImplementedError):
-                    pytest.skip('El entorno no permite crear enlaces simbólicos.')
+                    continue
             else:
                 occupied.mkdir()
 
