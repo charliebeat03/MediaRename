@@ -169,6 +169,78 @@ class Database:
             cursor = db.execute('DELETE FROM aliases WHERE id=?', (alias_id,))
             return cursor.rowcount > 0
 
+    def list_learned_patterns(self):
+        """Devuelve patrones aprendidos con estado y conflictos detectados."""
+        import json
+        from mediarename.core.learned_patterns import decode_pattern
+        with self.connect() as db:
+            rows = db.execute("""SELECT id, rule_value, created_at FROM learned_rules
+                WHERE rule_type='filename_pattern' ORDER BY id""").fetchall()
+            setting = db.execute("SELECT setting_value FROM app_settings WHERE setting_key='disabled_learned_pattern_ids'").fetchone()
+        try:
+            disabled = {int(value) for value in json.loads(setting['setting_value'])} if setting else set()
+        except (TypeError, ValueError):
+            disabled = set()
+        records = []
+        for row in rows:
+            pattern = decode_pattern(row['rule_value'])
+            if not pattern:
+                continue
+            records.append({
+                'id': int(row['id']), 'pattern': pattern,
+                'enabled': int(row['id']) not in disabled,
+                'created_at': row['created_at'],
+            })
+        # Un mismo diseño estructural con asignaciones distintas es conflictivo.
+        groups = {}
+        for item in records:
+            p = item['pattern']
+            key = (p.get('signature'), p.get('number_count'))
+            mapping = (p.get('collection_type'), p.get('episode_index'),
+                       p.get('season_index'), p.get('title'))
+            groups.setdefault(key, set()).add(mapping)
+        for item in records:
+            p = item['pattern']
+            key = (p.get('signature'), p.get('number_count'))
+            item['conflict'] = len(groups.get(key, ())) > 1
+        return records
+
+    def set_learned_pattern_enabled(self, pattern_id: int, enabled: bool) -> bool:
+        """Activa/desactiva una regla individual sin borrar el aprendizaje."""
+        import json
+        with self.connect() as db:
+            exists = db.execute("""SELECT 1 FROM learned_rules
+                WHERE id=? AND rule_type='filename_pattern'""", (int(pattern_id),)).fetchone()
+            if not exists:
+                return False
+            row = db.execute("""SELECT setting_value FROM app_settings
+                WHERE setting_key='disabled_learned_pattern_ids'""").fetchone()
+            try:
+                disabled = {int(value) for value in json.loads(row['setting_value'])} if row else set()
+            except (TypeError, ValueError):
+                disabled = set()
+            if enabled:
+                disabled.discard(int(pattern_id))
+            else:
+                disabled.add(int(pattern_id))
+            value = json.dumps(sorted(disabled), separators=(',', ':'))
+            db.execute("""INSERT INTO app_settings(setting_key,setting_value)
+                VALUES('disabled_learned_pattern_ids',?)
+                ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,
+                updated_at=CURRENT_TIMESTAMP""", (value,))
+            return True
+
+    def get_enabled_learned_pattern_ids(self) -> set[int]:
+        import json
+        with self.connect() as db:
+            row = db.execute("""SELECT setting_value FROM app_settings
+                WHERE setting_key='disabled_learned_pattern_ids'""").fetchone()
+        try:
+            disabled = {int(value) for value in json.loads(row['setting_value'])} if row else set()
+        except (TypeError, ValueError):
+            disabled = set()
+        return disabled
+
     def get_setting(self, key: str, default: str = '') -> str:
         with self.connect() as db:
             row = db.execute('SELECT setting_value FROM app_settings WHERE setting_key=?', (key,)).fetchone()
