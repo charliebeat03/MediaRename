@@ -705,8 +705,15 @@ class Database:
             else:
                 db.execute("UPDATE file_operations SET status=?,error_message=? WHERE id=?", (status, details, operation_id))
             if current_path is not None:
-                media_id = db.execute('SELECT media_file_id FROM file_operations WHERE id=?', (operation_id,)).fetchone()['media_file_id']
-                db.execute("UPDATE media_files SET current_path=?,status='organized' WHERE id=?", (current_path, media_id))
+                operation = db.execute(
+                    'SELECT media_file_id,operation_type FROM file_operations WHERE id=?',
+                    (operation_id,),
+                ).fetchone()
+                media_status = 'restored' if operation['operation_type'] == 'move_back' else 'organized'
+                db.execute(
+                    'UPDATE media_files SET current_path=?,status=? WHERE id=?',
+                    (current_path, media_status, operation['media_file_id']),
+                )
             db.execute("INSERT INTO operation_history(operation_id,event_type,details) VALUES(?,?,?)",
                 (operation_id, 'recovery_' + status, details))
 

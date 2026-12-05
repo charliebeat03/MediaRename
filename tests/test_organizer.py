@@ -659,3 +659,29 @@ def test_already_organized_file_in_season_alias_is_skipped(tmp_path):
     organizer = Organizer(db)
     assert organizer.build_plan(job) == []
     assert organizer.skipped_already_organized == 1
+
+
+
+def test_recovery_of_interrupted_reversal_marks_media_as_restored(tmp_path):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+    job, source = _scan(db, tmp_path, path.name, info)
+    organizer = Organizer(db)
+    moved, errors = organizer.execute(organizer.build_plan(job))
+    assert moved == 1 and not errors
+
+    original = db.list_file_operations()[0]
+    reversal_id = db.begin_reversal(original)
+    organized_path = Path(original['destination_path'])
+    source.parent.mkdir(parents=True, exist_ok=True)
+    organized_path.replace(source)
+
+    messages = organizer.recover_interrupted()
+    reversal = db.get_file_operation(reversal_id)
+    assert messages and reversal['status'] == 'completed'
+    assert source.is_file() and not organized_path.exists()
+    with db.connect() as conn:
+        media = conn.execute('SELECT current_path,status FROM media_files').fetchone()
+    assert media['current_path'] == str(source)
+    assert media['status'] == 'restored'
