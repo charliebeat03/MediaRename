@@ -32,9 +32,9 @@
 - Rama: `fix/homonymous-missing-report-labels`.
 - Hallazgo confirmado al revisar el código: el informe de capítulos faltantes conserva IDs distintos para una serie y una novela con el mismo título, y la tabla de MissingEpisodesDialog muestra una columna Tipo; sin embargo, el TXT exportado y el resumen emergente de organización omitían el tipo. Dos colecciones homónimas podían aparecer como etiquetas indistinguibles.
 - Corrección propuesta en esta rama: anteponer `[Serie]` o `[Novela]` a cada grupo en TXT y en el resumen emergente. No cambia identificación, movimientos, rutas ni datos existentes.
-- Prueba sintética propuesta: serie y novela llamadas `Aurora`, ambas con capítulos faltantes, siguen siendo dos grupos y el TXT distingue `[Serie] Aurora - Temporada 1` de `[Novela] Aurora`.
-- También se debe comprobar que alias homónimos de distinto tipo permanecen asociados a sus IDs de colección y que el resolver de alias no los aplica ambiguamente antes de cerrar esta iteración.
-- Estado de CI y SHA de PR #16: pendiente de creación/validación; no fusionar hasta Windows, Ubuntu y build portable pasen sobre el SHA exacto.
+- Pruebas sintéticas añadidas: serie y novela llamadas `Aurora`, ambas con capítulos faltantes, siguen siendo dos grupos y el TXT distingue `[Serie] Aurora - Temporada 1` de `[Novela] Aurora`; alias homónimos de distinto tipo permanecen asociados a IDs distintos y el alias compartido se excluye del mapa automático ambiguo.
+- PR #16 abierta: https://github.com/charliebeat03/MediaRename/pull/16.
+- CI en curso sobre el SHA `2e0bf609aeb91da30aef9b98279d9cc752746f43`; no fusionar hasta Windows, Ubuntu y build portable pasen sobre el SHA final exacto.
 
 ## Siguiente trabajo después de PR #16
 1. Completar prueba de alias homónimo entre serie y novela: asociaciones independientes, colisión omitida del mapa automático y alias no ambiguos conservados.
