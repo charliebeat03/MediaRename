@@ -79,7 +79,7 @@ def extract_title_candidate(filename: str) -> str:
         r'\b(?:cap[ií]tulo|cap|episodio|episode|ep)\s*[-_. ]*0*\d{1,4}\b',
         r'(?<![a-z0-9])t\s*0*\d{1,2}(?![a-z0-9])',
         r'(?<![a-z0-9])s\s*0*\d{1,2}(?![a-z0-9])',
-        r'(?<![a-z0-9])0*\d{1,4}\s*(?:t|s)\s*0*\d{1,2}(?!\d)',
+        r'(?<![a-z0-9])0*\d{1,3}\s*(?:t|s)\s*0*\d{1,2}(?!\d)',
         r'(?<![a-z0-9])(?:t|s|temp(?:orada)?|season)\s*0*\d{1,2}\s*[-_. ]+\s*0*\d{1,4}(?!\d)',
         r'(?<![a-z0-9])[1-9]\d?\s*[-_.]\s*0*\d{1,4}(?!\d)',
     )
@@ -190,7 +190,7 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
     # Formatos de proveedores que omiten una de las etiquetas:
     # "SUITS 04T7" = capítulo 4, temporada 7.
     compact_pair = re.compile(
-        r'(?i)(?<![a-z0-9])0*(?P<episode>\d{1,4})\s*(?:T|S)\s*0*(?P<season>\d{1,2})(?!\d)'
+        r'(?i)(?<![a-z0-9])0*(?P<episode>\d{1,3})\s*(?:T|S)\s*0*(?P<season>\d{1,2})(?!\d)'
     )
     for match in compact_pair.finditer(name):
         matches.append({'name': 'episode_before_season', 'start': match.start(),
@@ -209,7 +209,154 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
 
     # "Banshee 3-005", "Banshee 3.5": temporada sin cero inicial y capítulo final.
     numeric_pair = re.compile(
-        r'(?i)(?<![a-z0-9])(?P<season>[1-9]\d?)\s*[-_.]\s*0*(?P<episode>\d{1,4})$'
+        r'(?i)(?<![a-z0-9])0*(?P<season>[1-9]\d?)\s*[-_.]\s*0*(?P<episode>\d{1,4})
+    )
+    for match in numeric_pair.finditer(name):
+        if match.start() > 0:
+            matches.append({'name': 'numeric_season_episode', 'start': match.start(),
+                'end': match.end(), 'season': int(match.group('season')),
+                'episode': int(match.group('episode')), 'score': 92, 'kind': 'series'})
+
+    if not matches:
+        return Identification(path, None, None, None, 'unknown', None, 0, 'review',
+                              ('No se encontró un patrón explícito de episodio.',))
+
+    matches.sort(key=lambda item: (item['start'], -(item['end'] - item['start']), -item['score']))
+    # Un marcador general contenido dentro de uno más específico (Episode 03
+    # dentro de Season 1 Episode 03) no constituye una segunda evidencia.
+    filtered = []
+    for candidate in matches:
+        if any(candidate['start'] < accepted['end'] and candidate['end'] > accepted['start']
+               for accepted in filtered):
+            continue
+        filtered.append(candidate)
+    matches = filtered
+    primary = matches[0]
+    title = _clean_title(name[:primary['start']])
+    if not title:
+        # Admite marcadores al principio y también separados por el título.
+        next_start = matches[1]['start'] if len(matches) > 1 else len(name)
+        title = _clean_title(name[primary['end']:next_start])
+    if not title or primary['name'] == 'loose_season_chapter':
+        extracted = extract_title_candidate(name)
+        if extracted:
+            title = extracted
+
+    reasons: list[str] = []
+    conflicting = any(
+        (item['season'], item['episode'], item['kind']) !=
+        (primary['season'], primary['episode'], primary['kind'])
+        for item in matches[1:]
+    )
+    if conflicting:
+        reasons.append('Se encontraron marcadores de episodio contradictorios en el mismo nombre.')
+    if not title:
+        reasons.append('No se pudo extraer un título con seguridad.')
+    if primary['kind'] == 'unknown' and primary['season'] is None:
+        reasons.append('El patrón no permite determinar si es serie o novela.')
+    if primary['name'] == 'E-number':
+        reasons.append('El marcador E## puede ser ambiguo según el proveedor.')
+
+    confidence = primary['score']
+    if primary['episode'] <= 0:
+        reasons.append('El número de episodio/capítulo debe ser mayor que cero.')
+        confidence = min(confidence, 69)
+    if conflicting or not title:
+        confidence = min(confidence, 69)
+    collection_type = primary['kind']
+    status = 'auto_candidate' if confidence >= 90 and title and collection_type != 'unknown' and not conflicting else 'review'
+
+    # Alias explícito previamente confirmado: solo reemplaza una coincidencia
+    # exacta normalizada, nunca un título parecido.
+    if title and aliases:
+        alias_value = aliases.get(normalize_collection_name(title))
+        if alias_value:
+            if isinstance(alias_value, tuple):
+                canonical, alias_type = alias_value
+            else:
+                canonical, alias_type = alias_value, None
+            title = canonical
+            if alias_type in {'series', 'novel'}:
+                if collection_type == 'unknown':
+                    collection_type = alias_type
+                    reasons = [reason for reason in reasons if reason != 'El patrón no permite determinar si es serie o novela.']
+                    reasons.append(f'Tipo {alias_type} confirmado mediante alias de colección.')
+                elif collection_type != alias_type:
+                    collection_type = 'unknown'
+                    confidence = min(confidence, 69)
+                    reasons.append('El tipo del alias confirmado contradice el patrón del archivo; requiere revisión.')
+            reasons.append('Título reconocido mediante alias confirmado.')
+
+    # Contexto de carpeta: se usa como evidencia, nunca para contradecir en
+    # silencio un título explícito extraído del nombre del archivo.
+    folder_title = _clean_title(parent_name or '')
+    folder_title = re.sub(r'(?i)\b(?:temporada|season|t)\s*\d{1,2}\b', ' ', folder_title)
+    folder_title = MULTISPACE.sub(' ', folder_title).strip(' -_')
+    if folder_title and aliases:
+        folder_alias = aliases.get(normalize_collection_name(folder_title))
+        if isinstance(folder_alias, tuple):
+            folder_title = folder_alias[0]
+        elif isinstance(folder_alias, str):
+            folder_title = folder_alias
+    if folder_title and normalize_collection_name(folder_title) not in {'downloads', 'download', 'videos', 'video', 'peliculas', 'movies', 'media'}:
+        if not title:
+            title = folder_title
+            confidence = min(max(confidence, 76), 89)
+            reasons.append('Título provisional obtenido de la carpeta padre; requiere confirmación.')
+        elif normalize_collection_name(title) != normalize_collection_name(folder_title):
+            confidence = min(confidence, 69)
+            status = 'review'
+            reasons.append('El título explícito del archivo contradice el nombre de la carpeta padre.')
+
+    # Los vecinos solo aportan título cuando al menos dos archivos coinciden
+    # inequívocamente; no se usa el vecino para decidir temporada/episodio.
+    if not title and sibling_titles:
+        normalized = [normalize_collection_name(value) for value in sibling_titles if value.strip()]
+        if normalized:
+            counts: dict[str, int] = {}
+            originals: dict[str, str] = {}
+            for value in sibling_titles:
+                key = normalize_collection_name(value)
+                if key:
+                    counts[key] = counts.get(key, 0) + 1
+                    originals.setdefault(key, value)
+            winner = max(counts, key=counts.get)
+            if counts[winner] >= 2:
+                title = originals[winner]
+                confidence = min(max(confidence, 72), 84)
+                status = 'review'
+                reasons.append('Título provisional inferido de archivos vecinos; requiere confirmación.')
+
+    # Vuelve a comprobar alias después de inferir título desde carpeta/vecinos.
+    if title and aliases:
+        alias_value = aliases.get(normalize_collection_name(title))
+        if alias_value:
+            if isinstance(alias_value, tuple):
+                canonical, alias_type = alias_value
+            else:
+                canonical, alias_type = alias_value, None
+            title = canonical
+            if alias_type in {'series', 'novel'}:
+                if collection_type == 'unknown':
+                    collection_type = alias_type
+                    reasons = [reason for reason in reasons if reason != 'El patrón no permite determinar si es serie o novela.']
+                    reasons.append(f'Tipo {alias_type} confirmado mediante alias de colección.')
+                elif collection_type != alias_type:
+                    collection_type = 'unknown'
+                    confidence = min(confidence, 69)
+                    reasons.append('El tipo del alias confirmado contradice el patrón del archivo; requiere revisión.')
+            alias_reason = 'Título reconocido mediante alias confirmado.'
+            if alias_reason not in reasons:
+                reasons.append(alias_reason)
+
+    if conflicting or not title or collection_type == 'unknown' or confidence < 90:
+        status = 'review'
+    else:
+        status = 'auto_candidate'
+    title = format_collection_display_name(title) if title else title
+    return Identification(path, title or None, primary['season'], primary['episode'], collection_type,
+                          primary['name'], confidence, status, tuple(dict.fromkeys(reasons)))
+
     )
     for match in numeric_pair.finditer(name):
         if match.start() > 0:
