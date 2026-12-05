@@ -914,3 +914,65 @@ def test_reverse_refuses_symlinked_original_parent(tmp_path):
     assert organized.is_file() and organized.read_bytes() == b'video-fixture'
     assert sentinel.read_bytes() == b'keep-external'
     assert len(db.list_file_operations()) == 1
+
+
+def test_reverse_race_with_dangling_symlink_marks_needs_review(tmp_path, monkeypatch):
+    import pytest
+    import mediarename.core.organizer as organizer_module
+
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+    job, source = _scan(db, tmp_path, path.name, info)
+    organizer = Organizer(db)
+    moved, errors = organizer.execute(organizer.build_plan(job))
+    assert moved == 1 and not errors
+    original = db.list_file_operations()[0]
+    organized = Path(original['destination_path'])
+    missing_target = tmp_path / 'not-created-target.mkv'
+    real_move = Organizer._move_without_overwrite
+
+    def create_collision_then_move(src, dst, *args, **kwargs):
+        dst.symlink_to(missing_target)
+        return real_move(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(organizer_module.Organizer, '_move_without_overwrite', staticmethod(create_collision_then_move))
+    ok, message = organizer.reverse(original['id'])
+
+    assert not ok
+    assert 'revisión manual' in message
+    reversal = db.list_file_operations()[0]
+    assert reversal['operation_type'] == 'move_back'
+    assert reversal['status'] == 'needs_review'
+    assert organized.is_file() and organized.read_bytes() == b'video-fixture'
+    assert source.is_symlink()
+    assert not missing_target.exists()
+
+
+def test_reverse_collision_with_directory_marks_needs_review(tmp_path, monkeypatch):
+    import mediarename.core.organizer as organizer_module
+
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+    job, source = _scan(db, tmp_path, path.name, info)
+    organizer = Organizer(db)
+    moved, errors = organizer.execute(organizer.build_plan(job))
+    assert moved == 1 and not errors
+    original = db.list_file_operations()[0]
+    organized = Path(original['destination_path'])
+    real_move = Organizer._move_without_overwrite
+
+    def create_directory_collision_then_move(src, dst, *args, **kwargs):
+        dst.mkdir(parents=True)
+        return real_move(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(organizer_module.Organizer, '_move_without_overwrite', staticmethod(create_directory_collision_then_move))
+    ok, message = organizer.reverse(original['id'])
+
+    assert not ok
+    assert 'revisión manual' in message
+    reversal = db.list_file_operations()[0]
+    assert reversal['status'] == 'needs_review'
+    assert organized.is_file() and organized.read_bytes() == b'video-fixture'
+    assert source.is_dir()
