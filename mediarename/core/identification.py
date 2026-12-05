@@ -12,7 +12,7 @@ PATTERNS = [
     ('season_episode', re.compile(r'(?i)\b(?:temporada|season)\s*(?P<season>\d{1,2})\D{0,12}(?:cap[ií]tulo|cap|episodio|episode|ep)\s*(?P<episode>\d{1,4})\b'), 97, 'series'),
     ('chapter_season_suffix', re.compile(r'(?i)\b(?:cap[ií]tulo|cap)\s*[-_. ]?0*(?P<episode>\d{1,4})\s*(?:[-_. ]{1,3})?(?:T|temporada|season)\s*0*(?P<season>\d{1,2})\b'), 97, 'series'),
     ('season_chapter_prefix', re.compile(r'(?i)(?<![A-Z0-9])T(?P<season>\d{1,2})\s*(?:cap[ií]tulo|cap)\s*[-_. ]?0*(?P<episode>\d{1,4})\b'), 97, 'series'),
-    ('chapter', re.compile(r'(?i)\b(?:cap[ií]tulo|cap)\s*[-_. ]?0*(?P<episode>\d{1,4})\b'), 90, 'unknown'),
+    ('chapter', re.compile(r'(?i)\b(?:cap[ií]tulo|cap|chapter)\s*[-_. ]?0*(?P<episode>\d{1,4})\b'), 90, 'unknown'),
     ('episode', re.compile(r'(?i)\b(?:episodio|episode|ep)\s*[-_. ]?0*(?P<episode>\d{1,4})\b'), 90, 'unknown'),
     ('E-number', re.compile(r'(?i)(?<![A-Z0-9])E(?P<episode>\d{1,4})(?!\d)'), 82, 'unknown'),
 ]
@@ -76,7 +76,7 @@ def extract_title_candidate(filename: str) -> str:
         r'(?<!\d)0*\d{1,2}\s*[x×]\s*0*\d{1,4}(?!\d)',
         r'\b(?:temporada|season)\s*0*\d{1,2}\b',
         r'\b0*\d{1,2}\s*(?:ª|a|ra)?\s*temporada\b',
-        r'\b(?:cap[ií]tulo|cap|episodio|episode|ep)\s*[-_. ]*0*\d{1,4}\b',
+        r'\b(?:cap[ií]tulo|cap|chapter|episodio|episode|ep)\s*[-_. ]*0*\d{1,4}\b',
         r'(?<![a-z0-9])t\s*0*\d{1,2}(?![a-z0-9])',
         r'(?<![a-z0-9])s\s*0*\d{1,2}(?![a-z0-9])',
         r'(?<![a-z0-9])(?:su|sess(?:ion)?)\s*0*\d{1,2}(?!\d)',
