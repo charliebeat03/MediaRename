@@ -101,3 +101,28 @@ def test_duplicate_novel_chapters_are_reviewed_without_inventing_seasons(tmp_pat
         ).fetchall()
     assert [row["season_number"] for row in rows] == [None, None]
     assert [row["episode_number"] for row in rows] == [12, 12]
+
+
+def test_homonymous_aliases_keep_collection_type_and_ambiguous_alias_is_omitted(tmp_path):
+    db = Database(tmp_path / "homonymous-aliases.db")
+
+    series_id = db.save_confirmed_alias("Aurora", "series", "Aurora Original")
+    novel_id = db.save_confirmed_alias("Aurora", "novel", "Aurora Original")
+
+    assert series_id != novel_id
+    aliases = db.list_aliases()
+    shared = [item for item in aliases if item["alias"] == "Aurora Original"]
+    assert len(shared) == 2
+    assert {item["collection_type"] for item in shared} == {"series", "novel"}
+    assert {item["collection_title"] for item in shared} == {"Aurora"}
+
+    # El alias compartido no puede resolver automáticamente a uno de los dos tipos.
+    details = db.get_confirmed_alias_details()
+    assert "aurora original" not in details
+    assert "aurora" not in details
+
+    db.save_confirmed_alias("Aurora", "series", "Aurora Serie")
+    db.save_confirmed_alias("Aurora", "novel", "Aurora Novela")
+    details = db.get_confirmed_alias_details()
+    assert details["aurora serie"] == ("Aurora", "series")
+    assert details["aurora novela"] == ("Aurora", "novel")
