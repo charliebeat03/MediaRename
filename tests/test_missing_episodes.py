@@ -92,3 +92,23 @@ def test_missing_report_is_limited_to_seasons_in_current_scan(tmp_path):
     assert {item['season'] for item in report} == {3, 4}
     assert all(item['season'] != 2 for item in report)
     assert db.get_missing_episode_report(old_job)[0]['season'] == 2
+
+
+def test_homonymous_series_and_novel_missing_reports_are_distinguishable(tmp_path):
+    db = Database(tmp_path / 'homonyms.sqlite')
+    for episode in (1,):
+        _add(db, tmp_path, 'Aurora', 1, episode, 'series')
+        _add(db, tmp_path, 'Aurora', None, episode, 'novel')
+    db.save_expected_total('Aurora', 'series', 1, 3)
+    db.save_expected_total('Aurora', 'novel', None, 3)
+
+    report = db.get_missing_episode_report()
+    assert len(report) == 2
+    assert {item['collection_type'] for item in report} == {'series', 'novel'}
+    assert all(item['missing'] == [2, 3] for item in report)
+
+    output = tmp_path / 'homonyms.txt'
+    assert db.export_missing_episodes_txt(output) == 2
+    content = output.read_text(encoding='utf-8-sig')
+    assert '[Serie] Aurora - Temporada 1' in content
+    assert '[Novela] Aurora' in content
