@@ -3,7 +3,7 @@ import json, threading, logging, math
 from pathlib import Path
 from PyQt5.QtCore import QThread, pyqtSignal, Qt, QTimer, QRectF
 from PyQt5.QtGui import QIcon, QPixmap, QPainter, QColor, QFont, QLinearGradient, QPainterPath, QPen, QBrush
-from PyQt5.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
+from PyQt5.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QScrollArea, QFrame,
     QPushButton, QFileDialog, QTableWidget, QTableWidgetItem, QHeaderView, QMessageBox,
     QGroupBox, QAbstractItemView, QDialog, QFormLayout, QDialogButtonBox, QTextBrowser,
     QSizePolicy, QSystemTrayIcon, QMenu, QAction)
@@ -12,6 +12,7 @@ from mediarename.core.identification import identify, normalize_collection_name
 from mediarename.core.organizer import Organizer, MoveCancelled
 from mediarename.data.database import Database, DatabaseCancelled
 from mediarename.ui.review_dialog import ReviewDialog
+from mediarename.ui.dialog_layout import fit_dialog_to_screen
 from mediarename.core.title_model import OptionalTitleModel
 from mediarename import __version__
 
@@ -266,20 +267,28 @@ class PreferencesDialog(QDialog):
         super().__init__(parent)
         self.db = db
         self.setWindowTitle("Configuración de MediaRename")
-        self.setMinimumWidth(650)
-        self.setMinimumHeight(540)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setSpacing(8)
+
+        scroll = QScrollArea(self)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        content = QWidget()
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(2, 2, 8, 2)
 
         title = QLabel("Configura cómo quieres ordenar tus vídeos")
         title.setObjectName("sectionTitle")
-        layout.addWidget(title)
+        content_layout.addWidget(title)
         intro = QLabel(
             "La configuración inicial ya está preparada. Normalmente solo tienes que "
             "elegir las carpetas en la pantalla principal. Cambia estas opciones si "
             "quieres personalizar los nombres que tendrán tus carpetas y archivos."
         )
         intro.setWordWrap(True)
-        layout.addWidget(intro)
+        content_layout.addWidget(intro)
 
         form = QFormLayout()
         self.fields = {}
@@ -320,7 +329,7 @@ class PreferencesDialog(QDialog):
             description.setObjectName("hint")
             field_box.addWidget(description)
             form.addRow(labels[key] + ":", field_box)
-        layout.addLayout(form)
+        content_layout.addLayout(form)
 
         variables = QLabel(
             "Variables disponibles: {title} = nombre de la producción · "
@@ -328,20 +337,25 @@ class PreferencesDialog(QDialog):
             "{ext} = extensión original del archivo."
         )
         variables.setWordWrap(True)
-        layout.addWidget(variables)
+        content_layout.addWidget(variables)
 
         self.preview = QLabel()
         self.preview.setWordWrap(True)
         self.preview.setObjectName("status")
-        layout.addWidget(self.preview)
+        content_layout.addWidget(self.preview)
+        content_layout.addStretch(1)
         for edit in self.fields.values():
             edit.textChanged.connect(self._update_preview)
         self._update_preview()
 
+        scroll.setWidget(content)
+        layout.addWidget(scroll, 1)
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.save)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
+        fit_dialog_to_screen(self, 760, 680, minimum_width=480, minimum_height=400)
 
     def _update_preview(self):
         sample = {"title": "Banshee", "season": 2, "episode": 3, "ext": ".mkv"}
@@ -352,9 +366,9 @@ class PreferencesDialog(QDialog):
             novel_sample = dict(sample, title="Mi novela", season="")
             novel = self.fields["novel_filename_template"].text().format_map(novel_sample)
             self.preview.setText(
-                "VISTA PREVIA\n"
-                f"Serie: {root}/{season}/{series}\n"
-                f"Novela: Mi novela/{novel}\n"
+                "VISTA PREVIA\\n"
+                f"Serie: {root}/{season}/{series}\\n"
+                f"Novela: Mi novela/{novel}\\n"
                 f"Revisión: {self.fields['pending_folder_name'].text() or 'MediaRename Revisar'}"
             )
         except Exception as exc:
