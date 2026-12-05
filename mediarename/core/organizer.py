@@ -101,16 +101,37 @@ class Organizer:
         return value[:220]
 
     @staticmethod
+    def _stat_identity(stat_result) -> tuple[int, int]:
+        """Identidad del objeto abierto; funciona con los stat de Windows y POSIX."""
+        return (int(stat_result.st_dev), int(stat_result.st_ino))
+
+    @staticmethod
+    def _stat_snapshot(stat_result) -> tuple[int, int, int, int, int]:
+        """Metadatos que deben permanecer estables durante una copia."""
+        return (
+            int(stat_result.st_dev), int(stat_result.st_ino), int(stat_result.st_size),
+            int(getattr(stat_result, 'st_mtime_ns', int(stat_result.st_mtime * 1_000_000_000))),
+            int(getattr(stat_result, 'st_ctime_ns', int(stat_result.st_ctime * 1_000_000_000))),
+        )
+
+    @staticmethod
+    def _path_exists(path: Path) -> bool:
+        """Incluye enlaces simbólicos colgantes, que Path.exists() no detecta."""
+        return os.path.lexists(os.fspath(path))
+
+    @staticmethod
     def _move_without_overwrite(source: Path, destination: Path, cancel_event=None, copy_progress_callback=None) -> None:
-        """Mueve sin sobrescribir; la copia entre volúmenes es cancelable por bloques."""
+        """Mueve sin sobrescribir y conserva el original si cambia durante una copia."""
         if cancel_event is not None and cancel_event.is_set():
             raise MoveCancelled('Cancelado antes de iniciar el movimiento.')
-        if destination.exists():
+        if Organizer._path_exists(destination):
             raise FileExistsError('El destino ya existe; no se sobrescribió.')
+        source_lstat = os.lstat(os.fspath(source))
+        if not source.is_file() or source.is_symlink():
+            raise OSError('El origen no es un archivo regular; se conserva sin mover.')
 
         # En el mismo volumen se intenta primero un hard-link, que permite
-        # cancelar antes de retirar el original. Si no está soportado, rename
-        # conserva la atomicidad del movimiento (no sobrescribe en Windows).
+        # cancelar antes de retirar el original. Rename es atómico cuando está disponible.
         try:
             if source.stat().st_dev == destination.parent.stat().st_dev:
                 try:
@@ -125,10 +146,19 @@ class Organizer:
                         return
                     raise
                 if cancel_event is not None and cancel_event.is_set():
-                    destination.unlink(missing_ok=True)
+                    # El destino es el hard-link creado por esta operación: verificar identidad antes de retirarlo.
+                    try:
+                        if Organizer._stat_identity(os.lstat(os.fspath(destination))) == Organizer._stat_identity(source_lstat):
+                            destination.unlink()
+                    except OSError:
+                        pass
                     raise MoveCancelled('Cancelado antes de retirar el original; archivo conservado.')
+                # No retirar un origen que haya sido sustituido desde la comprobación.
+                current_source = os.lstat(os.fspath(source))
+                if Organizer._stat_identity(current_source) != Organizer._stat_identity(source_lstat):
+                    raise OSError('El origen cambió durante el movimiento; se conservan ambas rutas.')
                 source.unlink()
-                if source.exists() or not destination.is_file():
+                if Organizer._path_exists(source) or not destination.is_file():
                     raise OSError('No se pudo verificar el movimiento.')
                 return
         except FileExistsError:
@@ -136,50 +166,90 @@ class Organizer:
         except MoveCancelled:
             raise
         except OSError:
-            # Si hard-link no está disponible, se continúa con copia exclusiva.
-            # Si el enlace se creó y falló la retirada del original, no se copia:
-            # ambas rutas quedan intactas y la capa superior registra revisión.
-            if destination.exists():
+            # Si el enlace ya se creó, no se debe intentar una segunda copia.
+            if Organizer._path_exists(destination):
                 raise
 
-        # Entre volúmenes hay que copiar bytes. Se comprueba la cancelación cada bloque.
-        created = False
+        # Entre volúmenes se copia desde un descriptor estable y se compara
+        # su identidad/metadatos antes de retirar el original.
+        created_identity = None
+        source_identity = None
         try:
-            total_bytes = source.stat().st_size
             copied_bytes = 0
-            with source.open('rb') as src, destination.open('xb') as dst:
-                created = True
-                while True:
-                    if cancel_event is not None and cancel_event.is_set():
-                        raise MoveCancelled('Movimiento cancelado durante la copia; original conservado.')
-                    chunk = src.read(4 * 1024 * 1024)
-                    if not chunk:
-                        break
-                    dst.write(chunk)
-                    copied_bytes += len(chunk)
-                    if copy_progress_callback is not None:
-                        copy_progress_callback(copied_bytes, total_bytes)
-                dst.flush()
-                os.fsync(dst.fileno())
-            if cancel_event is not None and cancel_event.is_set():
-                raise MoveCancelled('Movimiento cancelado antes de verificar; original conservado.')
-            if destination.stat().st_size != source.stat().st_size:
-                raise OSError('La copia no coincide en tamaño; se conserva el original.')
-            try:
-                shutil.copystat(source, destination, follow_symlinks=False)
-            except OSError:
-                pass
-            if cancel_event is not None and cancel_event.is_set():
-                raise MoveCancelled('Movimiento cancelado antes de retirar el original.')
-            source.unlink()
-            if source.exists() or not destination.is_file():
+            with source.open('rb') as src:
+                source_before = os.fstat(src.fileno())
+                source_identity = Organizer._stat_identity(source_before)
+                if source_identity != Organizer._stat_identity(os.lstat(os.fspath(source))):
+                    raise OSError('El origen fue sustituido al iniciar la copia; se conserva.')
+                total_bytes = int(source_before.st_size)
+                with destination.open('xb') as dst:
+                    created_identity = Organizer._stat_identity(os.fstat(dst.fileno()))
+                    while True:
+                        if cancel_event is not None and cancel_event.is_set():
+                            raise MoveCancelled('Movimiento cancelado durante la copia; original conservado.')
+                        chunk = src.read(4 * 1024 * 1024)
+                        if not chunk:
+                            break
+                        dst.write(chunk)
+                        copied_bytes += len(chunk)
+                        if copy_progress_callback is not None:
+                            copy_progress_callback(copied_bytes, total_bytes)
+                    dst.flush()
+                    os.fsync(dst.fileno())
+                    destination_identity_after_write = Organizer._stat_identity(os.fstat(dst.fileno()))
+                    if destination_identity_after_write != created_identity:
+                        raise OSError('El destino cambió durante la copia; se conserva el original.')
+                source_after = os.fstat(src.fileno())
+                source_path_after = os.lstat(os.fspath(source))
+                if Organizer._stat_snapshot(source_before) != Organizer._stat_snapshot(source_after):
+                    raise OSError('El archivo original cambió durante la copia; se conserva el original.')
+                if Organizer._stat_identity(source_after) != Organizer._stat_identity(source_path_after):
+                    raise OSError('La ruta original fue sustituida durante la copia; se conserva.')
+                if copied_bytes != int(source_before.st_size):
+                    raise OSError('La copia quedó incompleta; se conserva el original.')
+                if Organizer._path_exists(destination):
+                    destination_stat = os.lstat(os.fspath(destination))
+                    if Organizer._stat_identity(destination_stat) != created_identity:
+                        raise OSError('El destino fue sustituido durante la copia; se conserva.')
+                    if not destination.is_file() or destination.stat().st_size != copied_bytes:
+                        raise OSError('La copia no coincide en tamaño; se conserva el original.')
+                else:
+                    raise OSError('El destino desapareció durante la copia; se conserva el original.')
+                try:
+                    shutil.copystat(source, destination, follow_symlinks=False)
+                except OSError:
+                    pass
+                if cancel_event is not None and cancel_event.is_set():
+                    raise MoveCancelled('Movimiento cancelado antes de retirar el original.')
+                # Última comprobación justo antes del unlink. No borrar una ruta
+                # que ya no representa el mismo archivo abierto al principio.
+                final_source = os.lstat(os.fspath(source))
+                if Organizer._stat_identity(final_source) != Organizer._stat_identity(source_before):
+                    raise OSError('El origen fue sustituido antes de retirarlo; se conserva.')
+                if Organizer._stat_snapshot(os.stat(source, follow_symlinks=False)) != Organizer._stat_snapshot(source_before):
+                    raise OSError('El origen cambió antes de retirarlo; se conserva.')
+                source.unlink()
+            if Organizer._path_exists(source) or not destination.is_file():
                 raise OSError('No se pudo verificar el movimiento.')
         except Exception:
-            # Una copia incompleta nunca debe quedar mezclada con la biblioteca.
-            # Si el original sigue presente, se elimina únicamente el destino parcial creado aquí.
-            if created and source.exists() and destination.exists():
+            # Eliminar solo el archivo que este proceso creó. Si la ruta fue
+            # reemplazada, enlazada o quedó como symlink, no tocarla.
+            if created_identity is not None and Organizer._path_exists(destination):
                 try:
-                    destination.unlink()
+                    current_destination = os.lstat(os.fspath(destination))
+                    source_still_original = False
+                    if source_identity is not None and Organizer._path_exists(source):
+                        try:
+                            source_still_original = (
+                                not source.is_symlink()
+                                and Organizer._stat_identity(os.lstat(os.fspath(source))) == source_identity
+                            )
+                        except OSError:
+                            source_still_original = False
+                    if (not destination.is_symlink()
+                            and Organizer._stat_identity(current_destination) == created_identity
+                            and source_still_original):
+                        destination.unlink()
                 except OSError:
                     pass
             raise

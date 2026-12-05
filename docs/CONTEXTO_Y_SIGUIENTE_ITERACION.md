@@ -64,3 +64,22 @@
 - No afirmar pruebas con archivos reales si solo se usaron fixtures sintéticos.
 - Documentar en este archivo qué se completó, qué commit/PR lo contiene y qué sigue.
 - Nunca fusionar una PR hasta validar el SHA exacto en Windows/Linux y el empaquetado portable cuando el workflow lo incluya.
+
+
+## Iteración en curso: endurecimiento de copia entre volúmenes
+- Auditoría de `_move_without_overwrite()` encontró que comparar solo tamaños no detectaba una modificación del archivo original con igual longitud durante la copia. También se usaba `Path.exists()`, que no detecta symlinks colgantes, y la limpieza del destino parcial no verificaba la identidad del objeto antes de borrarlo.
+- Rama de trabajo: `fix/cross-volume-copy-integrity`.
+- Cambio propuesto: abrir el origen una sola vez, comparar identidad y metadatos del descriptor antes/después de copiar, comprobar que la ruta siga apuntando al mismo archivo justo antes de retirar el original y limpiar el destino solo si conserva la identidad del archivo creado por esta operación. Los destinos existentes incluyen symlinks colgantes.
+- Pruebas nuevas: modificación de contenido con tamaño idéntico durante la copia; sustitución del origen durante la copia; symlink colgante en el destino. La sustitución del origen conserva el archivo nuevo y deja la copia previa en destino para revisión.
+- Esta iteración aún no se considera validada hasta que pasen CI Windows/Linux y build portable sobre el SHA exacto de la PR.
+- Siguiente: revisar rutas padre con symlinks, carrera al cancelar hard-link, fallos de permisos y recuperación de destinos parciales.
+
+
+## Seguimiento de PR #19: validación inicial fallida y corrección
+- PR: https://github.com/charliebeat03/MediaRename/pull/19
+- SHA que se validó inicialmente: `f09bd05c3920b051e6c90953c757e93e01623a25`.
+- CI inicial: fallaron las pruebas Linux y Windows; el empaquetado portable quedó omitido por dependencia de los tests.
+- Diagnóstico confirmado en los logs: el helper de pruebas `_force_cross_volume_stats` altera `Path.stat()` para simular volúmenes. En Python, `Path.lstat()` también termina usando el método parcheado en esta versión, por lo que comparar su `st_dev` con `os.fstat()` generaba una falsa detección de sustitución antes de copiar. Esto también impedía alcanzar la lógica de cancelación y hacía fallar cuatro pruebas Linux y tres Windows.
+- Corrección aplicada en la rama: usar `os.lstat(os.fspath(path))` para obtener metadatos reales del sistema de archivos y no la simulación de `Path.stat()`; en cancelación del hard-link, comprobar identidad del destino antes de eliminarlo.
+- No fusionar PR #19 ni generar RC4.8 hasta que Windows, Linux y build portable pasen sobre el mismo SHA final.
+- Próxima acción: revisar el nuevo CI; si pasa, continuar auditoría de symlinks en componentes padre, permisos y carreras de restauración. Si falla, descargar logs, corregir y documentar el siguiente intento.
