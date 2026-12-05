@@ -11,6 +11,8 @@ def test_real_world_filename_variants():
     cases = [
         ("SUITS 04T7.mkv", "Suits", 7, 4),
         ("suits 04t07.mkv", "Suits", 7, 4),
+        ("SUITS 04Temp7.mkv", "Suits", 7, 4),
+        ("SUITS 04Season7.mkv", "Suits", 7, 4),
         ("SUITS 04S7.mkv", "Suits", 7, 4),
         ("Banshee T3 006.mkv", "Banshee", 3, 6),
         ("Banshee S03 006.mkv", "Banshee", 3, 6),
