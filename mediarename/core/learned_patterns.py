@@ -32,7 +32,7 @@ def _tokens(value: str) -> list[str]:
 
 
 def build_pattern(filename: str, title: str, collection_type: str,
-                  season: int | None, episode: int) -> dict | None:
+                  season: int | None, episode: int, context_title: str | None = None) -> dict | None:
     """Crea una huella sin el título y asocia cada número a su significado."""
     if collection_type not in {"series", "novel"} or episode < 1:
         return None
@@ -89,12 +89,13 @@ def build_pattern(filename: str, title: str, collection_type: str,
         "season_index": season_index,
         "collection_type": collection_type,
         "title": title,
+        "title_in_filename": title_in_filename,
         "season": season,
         "example": Path(filename).name,
     }
 
 
-def apply_pattern(filename: str, patterns: list[dict]) -> dict | None:
+def apply_pattern(filename: str, patterns: list[dict], parent_name: str | None = None) -> dict | None:
     """Aplica huellas exactas ignorando el título que cambia entre colecciones."""
     candidates = []
     for item in patterns:
@@ -116,7 +117,8 @@ def apply_pattern(filename: str, patterns: list[dict]) -> dict | None:
             else:
                 signature_tokens.append(folded)
         signature = " ".join(signature_tokens)
-        if remaining_title:
+        if remaining_title and (_fold(parent_name or "") != _fold(item.get("title", ""))
+                                or item.get("title_in_filename", True)):
             continue
         if item.get("signature") == signature and int(item.get("number_count", -1)) == len(numbers):
             candidates.append((item, numbers))
