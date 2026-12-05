@@ -205,3 +205,25 @@
 - Commit de corrección del fixture: `80ca2f37381334c86b78c84a4bcebde63e6b7373`. CI nueva pendiente; no fusionar hasta Windows, Linux y portable en este SHA.
 
 - Estado actualizado de CI para SHA `80ca2f37381334c86b78c84a4bcebde63e6b7373`, ejecución `47532407820`: pruebas Windows y Linux aprobadas; build portable Windows x64 todavía ejecutándose (compilación PyInstaller en curso). La PR #23 continúa abierta y no se fusiona hasta el resultado portable.
+
+
+## Iteración completada: PR #23, migraciones SQLite históricas v1-v4
+- PR: https://github.com/charliebeat03/MediaRename/pull/23
+- Rama: `test/sqlite-migrations-v1-v4-preservation`.
+- Revisión de la historia de `mediarename/data/database.py` confirmó que la DDL Python v1 ya contiene alias, reglas aprendidas, identificaciones, episodios esperados/faltantes y `context_signature`; v2 añade avisos. Se ajustaron los snapshots para representar esa estructura real, en vez de inventar una aparición tardía de esas tablas.
+- Añadido un caso separado del esquema C# v0.1/v0.2 con `user_version=2`, sin tablas v3 ni `context_signature`, que verifica conservación de datos al ejecutar las migraciones v3 y v4, creación de índices v3/v5/v6, integridad referencial y segunda apertura.
+- Pruebas cubren preferencias, colecciones, temporadas, archivos/rutas, revisiones, operaciones, historial, avisos, alias, reglas, identificaciones, episodios esperados/faltantes y valores de `context_signature`.
+- No cambia código de producción y nunca accede a la base de datos personal.
+- SHA validado: `80ca2f37381334c86b78c84a4bcebde63e6b7373`.
+- CI ejecución `47532407820`: Windows, Ubuntu/Linux y build portable Windows x64 completados correctamente sobre el mismo SHA.
+- Artefacto CI temporal `MediaRename-Windows-x64`: 40,956,088 bytes; SHA-256 `e52c65ed7ebad35019098c6ab3eff0c3523fefeba1bc165fc54a859ed70acae8`. No es una publicación RC.
+- PR #23 fusionada con squash en `6d8567aa600c83ccae5d046fa005e8db50ce6cc4`.
+- RC4.8 no se publica todavía; RC4.7 continúa siendo la última versión oficial.
+
+## Siguiente iteración: auditoría de permisos y archivos bloqueados en Windows
+1. Revisar los caminos de error en `Organizer.execute()`, `reverse()` y `_move_without_overwrite()` cuando se deniega la creación de carpetas, lectura del origen, creación del destino o retirada del original.
+2. Añadir pruebas que inyecten `PermissionError` en cada punto relevante y comprueben bytes, presencia de rutas, estado SQLite y registro de historial. Un fallo no puede dejar un archivo parcialmente borrado ni limpiar un destino que haya sido sustituido.
+3. Diferenciar los fallos recuperables (origen intacto y destino ausente) de estados ambiguos (ambas rutas presentes o ruta no verificable), que deben quedar en `needs_review`.
+4. Revisar las pruebas existentes de bloqueo de archivo y añadir casos de reversión, si falta cobertura.
+5. Si la auditoría descubre un fallo real, corregirlo con pruebas de regresión; si el comportamiento actual ya es seguro, registrar la evidencia y no introducir cambios innecesarios.
+6. PR pequeña, CI Windows/Linux y build portable sobre SHA exacto. Después revisar diálogos en resoluciones bajas y escalas DPI altas. Mantener RC4.8 bloqueada.
