@@ -47,7 +47,7 @@ def test_learns_novel_chapter_layout_without_season(tmp_path):
     )
     model = OptionalTitleModel(db)
     result = model.identify_from_learned_pattern(
-        "Novela Ejemplo Capitulo 011 Vol 1.mkv", title="Novela Ejemplo"
+        "Novela Ejemplo Capitulo 011 Vol 1.mkv"
     )
     assert result is not None
     assert result["collection_type"] == "novel"
