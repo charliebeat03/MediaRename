@@ -809,7 +809,10 @@ def test_cross_volume_copy_preserves_source_changed_during_copy(tmp_path, monkey
 
 
 def test_cross_volume_copy_preserves_replacement_at_source_path(tmp_path, monkeypatch):
+    import os
     import pytest
+    if os.name == 'nt':
+        pytest.skip('Windows no permite reemplazar la ruta mientras el descriptor está abierto.')
     source = tmp_path / 'source.mkv'
     destination_dir = tmp_path / 'library'
     destination_dir.mkdir()
