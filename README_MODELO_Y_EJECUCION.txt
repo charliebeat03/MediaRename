@@ -1,4 +1,4 @@
-MEDIARENAME 1.0.0 RC4.3 - INSTRUCCIONES
+MEDIARENAME 1.0.0 RC4.5 - INSTRUCCIONES
 
 1) USAR LA VERSION PORTABLE
    Abre la carpeta MediaRename y ejecuta:
@@ -22,6 +22,10 @@ MEDIARENAME 1.0.0 RC4.3 - INSTRUCCIONES
    El modelo propone candidatos, pero nunca autoriza movimientos por sí solo.
    No es un catálogo universal: aprende gradualmente con las correcciones de
    tu propia biblioteca.
+   Además aprende la estructura numérica del nombre confirmado: qué número
+   representa el capítulo y cuál la temporada. Puede reutilizar el patrón en
+   otros nombres equivalentes, tanto de series como de novelas. Las huellas
+   contradictorias no se aplican automáticamente.
 
 4) CONFIGURACION
    En la pantalla principal selecciona:
@@ -45,12 +49,17 @@ MEDIARENAME 1.0.0 RC4.3 - INSTRUCCIONES
    No elimines esa carpeta si quieres mantener tus correcciones.
    MediaRename no sobrescribe archivos existentes.
 
-7) EJEMPLOS DE NOMBRES ACEPTADOS EN RC4.3
+7) EJEMPLOS DE NOMBRES ACEPTADOS EN RC4.5
    Banshee 3x009.mkv
    banshee 3x6.mkv
    3x009 BANSHEE.mkv
    CAP 009 - Banshee - T03.mkv
    Banshee T3 CAP 009.mkv
    Banshee S03E009.mkv
+   SUITS 04T7.mkv
+   Banshee T3 006.mkv
+   Banshee 3-005.mkv
+   Los patrones adicionales que confirmes manualmente se guardan para futuros
+   episodios y novelas cuando su estructura coincida exactamente.
    Los ceros iniciales se convierten al número real del capítulo y el título
    se normaliza sin distinguir mayúsculas/minúsculas.
