@@ -26,20 +26,25 @@
 - PR #12: pruebas de duplicados y separación serie/novela; fusionada en `8bed6f4aa56ff04e7a51a6794a1c6e3bf59b6250`.
 - PR #13: recuperación correcta de reversión interrumpida; fusionada en `2088065f5ac4636598b8f13b3598131553b23423`.
 - PR #15: recuperación segura ante symlinks y objetos no regulares. Fusionada el 2026-12-05 en `739c4d1f574ee87f13bc91d1d0c7fb9f108393ff`. CI del SHA `adf6ebfc199418dfab98dd7be2d5d0946a0e7f14`: Ubuntu, Windows y build portable Windows x64, todos correctos. Prueba sintética verifica symlink tanto en origen como destino y que el archivo externo queda intacto.
-- No existe PR #14 en el historial usado para esta secuencia; la numeración pasa de #13 a #15.
+- PR #15: recuperación segura ante symlinks; fusionada en `739c4d1f574ee87f13bc91d1d0c7fb9f108393ff`.
+- PR #16: etiquetas de colecciones homónimas en TXT y resumen emergente; pruebas de alias ambiguos; fusionada en `6538ebb3575f97f01b12ae5943a5fd7d5ba4f794`. CI Windows, Ubuntu y build portable Windows x64 aprobadas sobre el SHA final `95c367c3618080651911a45ddedc7b7af02d0ded`.
+- La numeración de PR salta de #13 a #15; no se registró una PR #14.
 
-## Iteración actual: PR #16, etiquetas de colecciones homónimas en informes
+## Iteración completada: PR #16, etiquetas de colecciones homónimas en informes
 - Rama: `fix/homonymous-missing-report-labels`.
 - Hallazgo confirmado al revisar el código: el informe de capítulos faltantes conserva IDs distintos para una serie y una novela con el mismo título, y la tabla de MissingEpisodesDialog muestra una columna Tipo; sin embargo, el TXT exportado y el resumen emergente de organización omitían el tipo. Dos colecciones homónimas podían aparecer como etiquetas indistinguibles.
 - Corrección propuesta en esta rama: anteponer `[Serie]` o `[Novela]` a cada grupo en TXT y en el resumen emergente. No cambia identificación, movimientos, rutas ni datos existentes.
 - Pruebas sintéticas añadidas: serie y novela llamadas `Aurora`, ambas con capítulos faltantes, siguen siendo dos grupos y el TXT distingue `[Serie] Aurora - Temporada 1` de `[Novela] Aurora`; alias homónimos de distinto tipo permanecen asociados a IDs distintos y el alias compartido se excluye del mapa automático ambiguo.
-- PR #16 abierta: https://github.com/charliebeat03/MediaRename/pull/16.
-- CI en curso sobre el SHA `2e0bf609aeb91da30aef9b98279d9cc752746f43`; no fusionar hasta Windows, Ubuntu y build portable pasen sobre el SHA final exacto.
+- PR #16 fusionada con CI Windows/Linux y build portable aprobadas sobre el SHA final indicado arriba. No cambia el reconocimiento ni las rutas de archivos.
 
-## Siguiente trabajo después de PR #16
-1. Completar prueba de alias homónimo entre serie y novela: asociaciones independientes, colisión omitida del mapa automático y alias no ambiguos conservados.
-2. Ejecutar CI Windows/Linux y build portable de PR #16; revisar el SHA exacto y fusionar solo si todo pasa.
-3. Auditar operaciones de movimiento y reversión: destino creado concurrentemente, symlinks, directorios, permisos, cancelación, copia parcial entre volúmenes, cierre tras copiar y antes de borrar el original, cierre tras borrar el original y antes de actualizar SQLite, y conflictos al restaurar.
+## Iteración actual: diálogos adaptables a la pantalla
+- Hallazgo informado por el usuario: la ventana de revisión de archivos dudosos quedaba parcialmente fuera de pantalla; al intentar moverla se perdía parte de la ventana. Preferencias era demasiado alta y exigía ajustar manualmente el tamaño con las teclas de Windows.
+- Trabajo en PR #17: helper común para limitar tamaño y posición al área disponible del monitor; contenido desplazable con barra vertical en revisión y preferencias; botones principales siempre visibles; diálogos adaptables a pantallas pequeñas sin exigir atajos de Windows.
+- Se añaden pruebas Qt en modo offscreen para verificar que ambas ventanas respetan los límites del monitor y contienen un área desplazable.
+- PR #17 y CI: pendientes. No fusionar hasta Windows/Linux y build portable pasen sobre el SHA final.
+
+## Siguiente trabajo después de PR #17
+1. Auditar operaciones de movimiento y reversión: destino creado concurrentemente, symlinks, directorios, permisos, cancelación, copia parcial entre volúmenes, cierre tras copiar y antes de borrar el original, cierre tras borrar el original y antes de actualizar SQLite, y conflictos al restaurar.
 4. Revisar migraciones de esquemas v1-v4, ya que la prueba existente cubre v5→v6 y no basta para afirmar compatibilidad con cualquier base antigua.
 5. Solo después de cerrar fallos críticos valorar RC4.8, generar ZIP portable nuevo, comprobar su integridad y SHA-256. No cambiar ni borrar la base de datos del usuario.
 
