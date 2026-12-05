@@ -115,3 +115,23 @@
 - Cambio: clasificador conservador basado en `os.path.lexists()` y comprobación de archivo regular. Solo se marca `failed` cuando el origen sigue siendo un archivo regular y el destino está completamente libre; cualquier objeto inesperado, ambas rutas ocupadas o ambas ausentes pasa a `needs_review`.
 - Pruebas añadidas: colisión concurrente de reversión con symlink colgante y con directorio. Verifican que el vídeo organizado permanece intacto, que no se sigue el enlace y que la operación queda marcada para revisión.
 - Estado: pendiente CI Windows/Linux y build portable sobre el SHA final. No fusionar hasta validar los tres trabajos.
+
+
+## Iteración completada: PR #21, clasificación segura de colisiones durante reversión
+- PR: https://github.com/charliebeat03/MediaRename/pull/21
+- Rama: `audit/reversal-collision-recovery`.
+- Hallazgo: `Path.exists()` no detecta symlinks colgantes y puede clasificar incorrectamente rutas ocupadas por objetos no regulares. Esto podía dejar una operación ambigua como `failed` en lugar de solicitar revisión manual.
+- Cambio: `Organizer._paths_require_review()` usa la detección de presencia que incluye symlinks colgantes y comprueba que el origen sea un archivo regular. Solo se marca `failed` cuando el origen sigue siendo un archivo regular y el destino está completamente ausente. Cualquier objeto inesperado, ambas rutas ocupadas o ambas ausentes queda en `needs_review`. Aplicado a organización y reversión.
+- Pruebas sintéticas: symlink colgante creado concurrentemente durante una reversión y directorio creado en la ruta original. Se verifica que el vídeo organizado permanece intacto y que no se sigue ni sobrescribe el objeto de colisión.
+- SHA exacto validado: `abbaf95018b5db9d0701c9f85e81437133fdc032`.
+- CI: ejecución `47529333579`, conclusión global `success`; pruebas Windows y Ubuntu aprobadas y build portable Windows x64 aprobado sobre el mismo SHA.
+- Artefacto CI generado: `MediaRename-Windows-x64`, 40,955,317 bytes; digest ZIP SHA-256 `a32a7d13e6926a52d095fbd0307dba2f5494cea1957de3ea36bde6e4907999ac`. Es un artefacto temporal de CI, no una publicación RC.
+- PR #21 fusionada con squash en `8bac7ab4242157827e9ba52b366ee0cfee4a4c45`.
+- No se ha publicado RC4.8 ni se ha modificado la base de datos local del usuario. La última descarga oficial continúa siendo RC4.7.
+
+## Siguiente iteración
+1. Auditar exhaustivamente `recover_interrupted()` ante estados ambiguos: origen y destino presentes, ambos ausentes, symlink colgante, objeto no regular, directorio padre sustituido y rutas que no se pueden verificar. Añadir pruebas que aseguren que no se pierde ni sobrescribe contenido.
+2. Revisar migraciones SQLite de esquemas v1-v4. Localizar la cadena real de migraciones y construir fixtures fieles a cada esquema histórico; verificar filas, claves, índices, restricciones, alias, historial y apertura repetida. No probar contra ni tocar la base de datos personal.
+3. Revisar permisos y errores de filesystem en Windows, incluyendo acceso denegado y archivos bloqueados, manteniendo los originales y el estado de revisión coherente.
+4. Verificar diálogos con geometrías pequeñas y escalas DPI altas mediante pruebas automatizadas; distinguir claramente lo que se puede validar en CI de lo que requeriría un monitor físico.
+5. Mantener RC4.8 bloqueada hasta cerrar hallazgos críticos y verificar un build portable del SHA final integrado. No reemplazar RC4.7 ni entregar una nueva versión antes de comprobar el ZIP, estructura, ejecutable y SHA-256.
