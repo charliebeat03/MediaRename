@@ -2,12 +2,12 @@
 
 ## Estado actual
 - Rama principal: `main`.
-- Versión actual: **1.0.0-rc4.7**.
+- Versión actual: **1.0.0-rc4.7** (RC4.8 en preparación; sin cambio de versión publicado).
 - PR #11 fusionada: versión, changelog y continuidad actualizados.
 - CI de PR #11 aprobado en Windows y Ubuntu; compilación portable Windows x64 aprobada.
 - Artefacto RC4.7 generado: `MediaRename-Windows-x64`, ZIP de aproximadamente 40 MB. SHA-256: `227e0db91d56b3ee893c23d599597e8b659cf20ea9aa8b6d2a97614e495adb2b`.
 - ZIP descargado y comprobado: integridad correcta, 176 entradas y ejecutable `MediaRename/Media Rename.exe` presente.
-- PR #12 está abierta y añade únicamente pruebas sintéticas para duplicados y separación por tipo; CI pendiente.
+- PR #12 fusionada: pruebas sintéticas de duplicados y separación por tipo. CI Windows/Ubuntu y compilación portable aprobados. Commit de merge: `8bed6f4aa56ff04e7a51a6794a1c6e3bf59b6250`.
 - La base de datos local está en `%LOCALAPPDATA%\\MediaRename`. Nunca borrar, reinicializar ni reemplazar los datos del usuario durante una actualización.
 
 ## Funcionalidad consolidada
