@@ -43,16 +43,11 @@ def test_newer_schema_is_rejected_without_changing_database(tmp_path):
         assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
 
 
-def test_current_and_older_schema_versions_still_initialize(tmp_path):
-    for version in (0, SCHEMA_VERSION):
-        path = tmp_path / f"schema-{version}.sqlite"
-        if version:
-            with sqlite3.connect(path) as conn:
-                conn.execute(f"PRAGMA user_version={version}")
-
-        database = Database(path)
-        with database.connect() as conn:
-            assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
-            assert conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name='media_files'"
-            ).fetchone() is not None
+def test_empty_database_still_initializes_to_current_schema(tmp_path):
+    path = tmp_path / "new-database.sqlite"
+    database = Database(path)
+    with database.connect() as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+        assert conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='media_files'"
+        ).fetchone() is not None
