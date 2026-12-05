@@ -86,3 +86,12 @@
 - Corrección aplicada en la rama: usar `os.lstat(os.fspath(path))` para obtener metadatos reales del sistema de archivos y no la simulación de `Path.stat()`; en cancelación del hard-link, comprobar identidad del destino antes de eliminarlo.
 - PR #19 se fusionó únicamente después de que Windows, Linux y build portable pasaran sobre el mismo SHA final.
 - La PR #19 ya está integrada en `main`; no se ha generado RC4.8. La siguiente iteración se centrará en symlinks de directorios padre, permisos y carreras/conflictos de reversión.
+
+
+## Iteración en curso: auditoría de directorios padre y reversión
+- Rama: `audit/parent-symlink-reversal-safety`.
+- Hallazgo: `Path.exists()` y `is_file()` siguen componentes padre simbólicos. Aunque se protegía el archivo final, un directorio padre enlazado podía redirigir una organización o restauración fuera de la carpeta elegida.
+- Cambio en curso: helper conservador que inspecciona los componentes padre existentes con `os.lstat()`, rechaza symlinks, junctions y componentes que no sean directorios, y falla cerrado si no puede verificar permisos/estado. Se aplica a validación, ejecución, reversión y recuperación de operaciones interrumpidas. La ruta se vuelve a comprobar después de crear directorios.
+- Pruebas añadidas: la organización no escribe a través de un directorio de destino simbólico; la reversión no restaura a través de un directorio padre simbólico ni altera el archivo externo.
+- Estado: pendiente CI Windows/Linux y build portable sobre el SHA final. No fusionar hasta validar los tres trabajos.
+- Limitación conocida a evaluar: las comprobaciones de ruta reducen la exposición a symlinks/junctions, pero una carrera hostil que sustituya directorios exactamente entre comprobación y operación requeriría primitivas de filesystem por descriptor específicas de plataforma; no se afirmará protección absoluta frente a esa carrera.
