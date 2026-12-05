@@ -211,7 +211,8 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
 
     # "Banshee 3-005", "Banshee 3.5": temporada sin cero inicial y capítulo final.
     numeric_pair = re.compile(
-        r'(?i)(?<![a-z0-9])0*(?P<season>[1-9]\d?)\s*[-_.]\s*0*(?P<episode>\d{1,4})
+        r'(?i)(?<![a-z0-9])0*(?P<season>[1-9]\d?)\s*[-_.]\s*0*(?P<episode>\d{1,4})$'
+    )
     for match in numeric_pair.finditer(name):
         if match.start() > 0:
             matches.append({'name': 'numeric_season_episode', 'start': match.start(),
