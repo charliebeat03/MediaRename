@@ -126,7 +126,7 @@ class Organizer:
             raise MoveCancelled('Cancelado antes de iniciar el movimiento.')
         if Organizer._path_exists(destination):
             raise FileExistsError('El destino ya existe; no se sobrescribió.')
-        source_lstat = source.lstat()
+        source_lstat = os.lstat(os.fspath(source))
         if not source.is_file() or source.is_symlink():
             raise OSError('El origen no es un archivo regular; se conserva sin mover.')
 
@@ -146,10 +146,15 @@ class Organizer:
                         return
                     raise
                 if cancel_event is not None and cancel_event.is_set():
-                    destination.unlink(missing_ok=True)
+                    # El destino es el hard-link creado por esta operación: verificar identidad antes de retirarlo.
+                    try:
+                        if Organizer._stat_identity(os.lstat(os.fspath(destination))) == Organizer._stat_identity(source_lstat):
+                            destination.unlink()
+                    except OSError:
+                        pass
                     raise MoveCancelled('Cancelado antes de retirar el original; archivo conservado.')
                 # No retirar un origen que haya sido sustituido desde la comprobación.
-                current_source = source.lstat()
+                current_source = os.lstat(os.fspath(source))
                 if Organizer._stat_identity(current_source) != Organizer._stat_identity(source_lstat):
                     raise OSError('El origen cambió durante el movimiento; se conservan ambas rutas.')
                 source.unlink()
@@ -174,7 +179,7 @@ class Organizer:
             with source.open('rb') as src:
                 source_before = os.fstat(src.fileno())
                 source_identity = Organizer._stat_identity(source_before)
-                if source_identity != Organizer._stat_identity(source.lstat()):
+                if source_identity != Organizer._stat_identity(os.lstat(os.fspath(source))):
                     raise OSError('El origen fue sustituido al iniciar la copia; se conserva.')
                 total_bytes = int(source_before.st_size)
                 with destination.open('xb') as dst:
@@ -195,7 +200,7 @@ class Organizer:
                     if destination_identity_after_write != created_identity:
                         raise OSError('El destino cambió durante la copia; se conserva el original.')
                 source_after = os.fstat(src.fileno())
-                source_path_after = source.lstat()
+                source_path_after = os.lstat(os.fspath(source))
                 if Organizer._stat_snapshot(source_before) != Organizer._stat_snapshot(source_after):
                     raise OSError('El archivo original cambió durante la copia; se conserva el original.')
                 if Organizer._stat_identity(source_after) != Organizer._stat_identity(source_path_after):
@@ -203,7 +208,7 @@ class Organizer:
                 if copied_bytes != int(source_before.st_size):
                     raise OSError('La copia quedó incompleta; se conserva el original.')
                 if Organizer._path_exists(destination):
-                    destination_stat = destination.lstat()
+                    destination_stat = os.lstat(os.fspath(destination))
                     if Organizer._stat_identity(destination_stat) != created_identity:
                         raise OSError('El destino fue sustituido durante la copia; se conserva.')
                     if not destination.is_file() or destination.stat().st_size != copied_bytes:
@@ -218,7 +223,7 @@ class Organizer:
                     raise MoveCancelled('Movimiento cancelado antes de retirar el original.')
                 # Última comprobación justo antes del unlink. No borrar una ruta
                 # que ya no representa el mismo archivo abierto al principio.
-                final_source = source.lstat()
+                final_source = os.lstat(os.fspath(source))
                 if Organizer._stat_identity(final_source) != Organizer._stat_identity(source_before):
                     raise OSError('El origen fue sustituido antes de retirarlo; se conserva.')
                 if Organizer._stat_snapshot(os.stat(source, follow_symlinks=False)) != Organizer._stat_snapshot(source_before):
@@ -231,13 +236,13 @@ class Organizer:
             # reemplazada, enlazada o quedó como symlink, no tocarla.
             if created_identity is not None and Organizer._path_exists(destination):
                 try:
-                    current_destination = destination.lstat()
+                    current_destination = os.lstat(os.fspath(destination))
                     source_still_original = False
                     if source_identity is not None and Organizer._path_exists(source):
                         try:
                             source_still_original = (
                                 not source.is_symlink()
-                                and Organizer._stat_identity(source.lstat()) == source_identity
+                                and Organizer._stat_identity(os.lstat(os.fspath(source))) == source_identity
                             )
                         except OSError:
                             source_still_original = False
