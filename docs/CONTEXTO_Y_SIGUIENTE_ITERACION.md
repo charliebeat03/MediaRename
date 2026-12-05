@@ -473,14 +473,18 @@
 - El empaquetado actual usa PyInstaller `--onedir`; no existe un archivo `.spec` versionado ni un directorio de configuración portable separado. El icono se integra como recurso del ejecutable. No se ha encontrado un recurso externo que requiera resolver rutas dentro de `_MEIPASS`.
 - Pruebas añadidas en `tests/test_app_data_persistence.py`: precedencia LOCALAPPDATA, fallback APPDATA, fallback de HOME, independencia frente a `sys.executable`/`sys._MEIPASS`, y arranque simulado sobre una base preexistente con preferencias, colección y alias conservados.
 - Primer commit de pruebas: `00eae38de4a6de2a45916e62c63443fc14fa65d9`.
-- PR abierta: https://github.com/charliebeat03/MediaRename/pull/34. SHA inicial validado por GitHub: `3bef0b00247bd6505cc063ad090f717b5de554cd`.
-- CI ejecución `47573324634`: al actualizar esta nota, Ubuntu había llegado a la suite Linux y Windows instalaba dependencias; validación de metadatos y compilación de módulos ya habían pasado en Ubuntu. Suites completas y empaquetado portable aún pendientes. No fusionar hasta los tres trabajos en el SHA exacto.
+- SHA final validado en CI: `c419bcea5add2c61b24fa642296932b26c27f295`.
+- CI ejecución `47573366328`: jobs Windows, Ubuntu/Linux y build portable Windows x64 completados correctamente sobre el mismo SHA. La suite Windows y la suite Linux pasaron; el empaquetado y la subida del artefacto portable también pasaron.
+- PR #34 fusionada con squash en `2a90a1eae1266347e207cce0f7df6fd79008cb41`.
 - No se ha leído ni modificado ninguna base de datos personal.
-- Alcance de la validación: pruebas automatizadas con SQLite y rutas temporales; no equivale a ejecutar el ZIP en un Windows físico ni a validar permisos reales de carpetas protegidas.
-- Siguiente: completar las pruebas, revisar si el flujo de logging/creación de directorios falla de forma segura ante permisos denegados, crear PR desde esta rama y exigir CI Windows/Linux + build portable sobre el SHA exacto.
+- Alcance: pruebas automatizadas con SQLite y rutas temporales; no equivale a ejecutar el ZIP en un Windows físico ni a validar permisos reales de carpetas protegidas.
+- No se ha publicado RC4.8. RC4.7 sigue siendo la última versión oficial.
 
-## Próxima auditoría después de persistencia
-1. Revisar la cadena completa de migraciones SQLite y los límites de compatibilidad histórica, sin duplicar fixtures v1-v4 y v5-v6 ya existentes.
-2. Auditar identificación y clasificación de nombres con distractores, alias ambiguos y colecciones homónimas, buscando casos reales reproducibles que aún no estén cubiertos.
-3. Revisar el paquete portable generado: estructura, ejecutable, recursos incluidos y ausencia de datos de usuario dentro de la carpeta distribuida.
-4. Hacer una pasada global de regresión en Windows/Linux y empaquetado portable. RC4.8 permanece bloqueada hasta cerrar hallazgos críticos y verificar un ZIP generado desde el SHA final integrado.
+## Próximas auditorías para cierre RC4.8
+1. **Migraciones SQLite y compatibilidad:** revisar la cadena v1-v6, verificar fidelidad de fixtures históricos y cobertura de filas, índices, restricciones, claves foráneas, alias, reglas aprendidas, identificaciones, operaciones e historial. No duplicar pruebas ya existentes; añadir solo casos que revelen huecos reales.
+2. **Identificación final:** ampliar la regresión de formatos de series y novelas, temporadas/capítulos, títulos con números, distractores de calidad/resolución/edición, marcadores contradictorios, alias ambiguos y duplicados. Todo caso ambiguo debe quedarse en revisión, nunca autoorganizarse.
+3. **Filesystem y flujo funcional global:** revisar que las protecciones ya integradas no se contradigan entre planificación, ejecución, reversión y recuperación; cubrir las rutas no cubiertas por PR #18-32 y comprobar que no se borran/sobrescriben objetos ajenos.
+4. **Empaquetado portable:** descargar un artefacto de CI generado desde el SHA final integrado, inspeccionar ZIP, estructura, ejecutable y recursos; comprobar tamaño, integridad y SHA-256. La CI actual solo demuestra que PyInstaller construye y sube el directorio portable.
+5. **Interfaz:** conservar las pruebas de geometría y desplazamiento existentes; realizar revisión manual en Windows 10 si se dispone de equipo/monitor. No afirmar prueba física basándose en Qt offscreen.
+6. **Cierre:** corregir hallazgos críticos, ejecutar CI Windows/Linux y portable sobre el SHA final, actualizar versión/changelog/notas de RC4.8, generar ZIP desde el commit integrado, verificarlo y solo entonces publicar la RC.
+- Límite conocido: no se ha realizado aún una prueba manual con bibliotecas reales de vídeos ni una prueba física de todos los monitores/DPI. Documentar estas limitaciones en las notas de RC si no pueden realizarse antes de la entrega.
