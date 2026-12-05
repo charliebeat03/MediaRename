@@ -85,3 +85,51 @@ def test_learns_novel_number_only_chapters_from_collection_folder(tmp_path):
     assert result["collection_type"] == "novel"
     assert result["season"] is None
     assert result["episode"] == 2
+
+
+
+def test_pattern_management_lists_details_and_detects_conflicts(tmp_path):
+    db = _confirm_example(
+        tmp_path, "Serie Beta 008Q2.mkv", "Serie Beta", "series", 2, 8
+    )
+    records = db.list_learned_patterns()
+    assert len(records) == 1
+    item = records[0]
+    assert item["enabled"] is True
+    assert item["pattern"]["example"] == "Serie Beta 008Q2.mkv"
+    assert item["pattern"]["episode_index"] == 0
+    assert item["pattern"]["season_index"] == 1
+    assert item["conflict"] is False
+
+
+def test_disabling_pattern_preserves_it_but_excludes_it_from_model(tmp_path):
+    db = _confirm_example(
+        tmp_path, "Serie Gamma 008Q2.mkv", "Serie Gamma", "series", 2, 8
+    )
+    item = db.list_learned_patterns()[0]
+    assert db.set_learned_pattern_enabled(item["id"], False) is True
+    assert db.list_learned_patterns()[0]["enabled"] is False
+    model = OptionalTitleModel(db)
+    assert model.identify_from_learned_pattern("Serie Gamma 009Q2.mkv") is None
+    assert db.set_learned_pattern_enabled(item["id"], True) is True
+    model = OptionalTitleModel(db)
+    assert model.identify_from_learned_pattern("Serie Gamma 009Q2.mkv")["episode"] == 9
+
+
+def test_pattern_management_marks_conflicting_assignments(tmp_path):
+    db = _confirm_example(
+        tmp_path, "Serie Delta 008Q2.mkv", "Serie Delta", "series", 2, 8
+    )
+    with db.connect() as conn:
+        collection_id = conn.execute(
+            "SELECT id FROM collections WHERE normalized_title='serie delta' AND collection_type='series'"
+        ).fetchone()["id"]
+        from mediarename.core.learned_patterns import build_pattern, encode_pattern
+        conflict = build_pattern("Serie Delta 008Q2.mkv", "Serie Delta", "series", 8, 2)
+        conn.execute(
+            "INSERT INTO learned_rules(scope,collection_id,rule_type,rule_value) VALUES('global',?,'filename_pattern',?)",
+            (collection_id, encode_pattern(conflict)),
+        )
+    records = db.list_learned_patterns()
+    assert len(records) == 2
+    assert all(item["conflict"] for item in records)
