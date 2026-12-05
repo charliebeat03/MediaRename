@@ -23,7 +23,7 @@ def test_release_version_metadata_is_consistent():
 
     assert readme.startswith(f"# MediaRename {release}\n")
     assert re.search(
-        rf"^## {re.escape(version)} — {re.escape(release)}(?:\s|\()", 
+        rf"^## {re.escape(version)} — RC{rc}.{int(post)}(?:\\s|\\()",
         changelog,
         flags=re.MULTILINE,
     )
