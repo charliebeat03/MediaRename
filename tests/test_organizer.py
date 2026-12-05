@@ -1202,3 +1202,42 @@ def test_reverse_permission_denied_removing_organized_file_keeps_both_copies_for
         media = conn.execute('SELECT current_path,status FROM media_files WHERE id=1').fetchone()
     assert media['current_path'] == str(organized)
     assert media['status'] == 'organized'
+
+
+
+def test_recovery_marks_inaccessible_final_path_for_manual_review(tmp_path, monkeypatch):
+    import os
+
+    db = Database(tmp_path / 'db.sqlite')
+    source = tmp_path / 'input.mp4'
+    source.write_bytes(b'original-media')
+    destination = tmp_path / 'dest' / 'input.mp4'
+    destination.parent.mkdir()
+    job = db.start_scan(str(tmp_path), str(destination.parent))
+    video = VideoFile(str(source), source.name, '.mp4', source.stat().st_size, '2026-01-01T00:00:00+00:00')
+    db.store_scan(job, [video], [])
+    db.finish_scan(job, 1, 'completed')
+    operation_id = _running_operation(db, 1, source, destination)
+
+    real_lstat = os.lstat
+
+    def deny_destination_inspection(path, *args, **kwargs):
+        if os.fspath(path) == os.fspath(destination):
+            raise PermissionError('access denied while inspecting destination')
+        return real_lstat(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, 'lstat', deny_destination_inspection)
+    messages = Organizer(db).recover_interrupted()
+
+    operation = db.get_file_operation(operation_id)
+    assert operation['status'] == 'needs_review'
+    assert 'no se pudo verificar' in operation['error_message'].lower()
+    assert messages and 'no verificable' in messages[0]
+    assert source.read_bytes() == b'original-media'
+    assert not destination.exists()
+    with db.connect() as conn:
+        media = conn.execute('SELECT current_path,status FROM media_files WHERE id=1').fetchone()
+    assert media['current_path'] == str(source)
+    assert media['status'] == 'scanned'
+    history = db.get_operation_history(operation_id)
+    assert history[-1]['event_type'] == 'recovery_needs_review'

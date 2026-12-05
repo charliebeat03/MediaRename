@@ -121,6 +121,17 @@ class Organizer:
         return os.path.lexists(os.fspath(path))
 
     @staticmethod
+    def _path_presence(path: Path) -> bool | None:
+        """Devuelve True/False para rutas verificables y None si no se pudieron inspeccionar."""
+        try:
+            os.lstat(os.fspath(path))
+            return True
+        except FileNotFoundError:
+            return False
+        except OSError:
+            return None
+
+    @staticmethod
     def _has_unsafe_parent(path: Path) -> bool:
         """Detecta symlinks, junctions y componentes padre que no sean directorios.
 
@@ -153,8 +164,10 @@ class Organizer:
         archivo regular y el destino continúa completamente libre. Cualquier
         objeto inesperado, ambas rutas ocupadas o ambas ausentes requiere revisión.
         """
-        source_present = Organizer._path_exists(source)
-        destination_present = Organizer._path_exists(destination)
+        source_present = Organizer._path_presence(source)
+        destination_present = Organizer._path_presence(destination)
+        if source_present is None or destination_present is None:
+            return True
         source_regular = source_present and not source.is_symlink() and source.is_file()
         destination_regular = destination_present and not destination.is_symlink() and destination.is_file()
         return not (source_regular and not destination_present)
@@ -549,8 +562,13 @@ class Organizer:
                 self.database.reconcile_operation(operation['id'], 'needs_review', detail)
                 messages.append(f"#{operation['id']}: directorio padre inseguro; no se modificó ningún archivo.")
                 continue
-            source_present = Organizer._path_exists(source)
-            destination_present = Organizer._path_exists(destination)
+            source_present = Organizer._path_presence(source)
+            destination_present = Organizer._path_presence(destination)
+            if source_present is None or destination_present is None:
+                detail = 'No se pudo verificar el estado de una de las rutas por un error de acceso. Requiere revisión manual.'
+                self.database.reconcile_operation(operation['id'], 'needs_review', detail)
+                messages.append(f"#{operation['id']}: ruta inaccesible o no verificable; requiere revisión manual.")
+                continue
             source_exists = source.is_file() and not source.is_symlink()
             destination_exists = destination.is_file() and not destination.is_symlink()
             unsafe_path = (
