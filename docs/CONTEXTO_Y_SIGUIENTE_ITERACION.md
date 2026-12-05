@@ -203,3 +203,5 @@
 
 - CI de la revisión de fixtures, ejecución `47532305033` sobre el SHA `dea480695246bc13a6975a16378c45604c2c0fb4`: el snapshot Python v1-v4 pasó en Linux; el nuevo caso C# v2 falló antes de ejecutar la migración por un error de sintaxis en el SQL sintético: al quitar restricciones `UNIQUE` quedaba una coma final en la DDL. Se corrige normalizando comas antes de cerrar las tablas. La suite reportó 151 pruebas correctas y una falla en ese fixture; no fue un fallo de producción.
 - Commit de corrección del fixture: `80ca2f37381334c86b78c84a4bcebde63e6b7373`. CI nueva pendiente; no fusionar hasta Windows, Linux y portable en este SHA.
+
+- Estado actualizado de CI para SHA `80ca2f37381334c86b78c84a4bcebde63e6b7373`, ejecución `47532407820`: pruebas Windows y Linux aprobadas; build portable Windows x64 todavía ejecutándose (compilación PyInstaller en curso). La PR #23 continúa abierta y no se fusiona hasta el resultado portable.
