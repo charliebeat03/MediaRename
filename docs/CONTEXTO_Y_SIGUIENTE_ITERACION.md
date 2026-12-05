@@ -151,3 +151,25 @@
 - Corrección: la aserción final usa la referencia original no parcheada (original_is_symlink(destination)), manteniendo la simulación de la carrera durante la ejecución.
 - Commit de corrección: 52a1f6ab44da98deedfbf9ace286f287a2b69a07.
 - Nueva CI sobre el SHA actualizado pendiente; la PR permanece abierta y no debe fusionarse hasta que Windows, Linux y build portable pasen.
+
+
+## Iteración completada: PR #22, recuperación conservadora de movimientos interrumpidos
+- PR: https://github.com/charliebeat03/MediaRename/pull/22
+- Rama: `audit/recovery-file-size-integrity`.
+- Hallazgo: la recuperación podía atribuir a un movimiento un archivo ajeno que hubiera ocupado el destino después de la interrupción, con origen ausente.
+- Cambio: `running_file_operations()` aporta el tamaño registrado del medio; la recuperación exige destino regular y tamaño coincidente antes de reconciliar. Si falta, no coincide o no se puede verificar, conserva la ruta previa de SQLite y marca `needs_review`. La verificación final usa `os.lstat()` y rechaza symlinks/junctions o puntos de reanálisis.
+- Pruebas sintéticas: archivo sustituto de tamaño distinto y sustitución de último momento por symlink. Se verifica que no se toca el objeto ajeno ni se actualiza la ruta actual del medio.
+- Limitación: el tamaño no prueba identidad; un archivo sustituto del mismo tamaño no puede distinguirse sin verificar contenido. No se introducen hashes.
+- SHA exacto validado: `cc2d168053c66d77dfc8bd97fca8741b98c99e45`.
+- CI: ejecución `47530893230`, Windows, Ubuntu/Linux y build portable Windows x64 completados correctamente sobre ese SHA.
+- PR #22 fusionada con squash en `4e301395da182691daaa5ef00ee47e0aa6c8ccd7`.
+- No se publica RC4.8. RC4.7 sigue siendo la última descarga oficial.
+
+## Siguiente iteración: auditoría de migraciones SQLite v1-v4
+1. Localizar la cadena real de migraciones, los esquemas históricos y la versión actual; no asumir que los esquemas v1-v4 se pueden reconstruir a partir de la versión actual.
+2. Crear fixtures históricos fieles a cada versión, preferiblemente a partir de scripts/migraciones del repositorio o snapshots versionados. No usar ni tocar la base personal.
+3. Ejecutar migración v1→actual, v2→actual, v3→actual y v4→actual, verificando datos y relaciones: colecciones, alias, archivos, resultados de identificación, reglas aprendidas, elementos de revisión, operaciones e historial, según existieran en cada versión.
+4. Verificar índices, claves foráneas, restricciones, valores por defecto, integridad SQLite, apertura repetida y que la migración no duplique filas.
+5. Añadir pruebas de regresión que detecten pérdida de datos y documentar cualquier versión histórica que no pueda soportarse con evidencia.
+6. Abrir PR pequeña; no fusionar hasta CI Windows/Linux y build portable pasen sobre el SHA exacto.
+7. Después continuar con permisos/errores de filesystem y validación DPI. RC4.8 sigue bloqueada hasta cerrar hallazgos críticos y verificar el artefacto final integrado.
