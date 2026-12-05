@@ -597,3 +597,24 @@
 - Corrección en la rama: incluir `chapter` en el conjunto de marcadores de episodio usado para asociar temporada y capítulo cuando aparecen separados por el título.
 - Commit correctivo: `3c2940340ab83e950be3bf8ee82371b4f68f0470`.
 - La ejecución inicial no se considera aprobada. La corrección debe pasar una nueva ejecución completa Windows/Linux + portable en el SHA actualizado antes de fusionar.
+
+
+## Iteración completada: PR #39, regresión final de identificación
+- PR: https://github.com/charliebeat03/MediaRename/pull/39
+- Rama: `audit/final-identification-regression`.
+- SHA exacto validado en CI: `3c2940340ab83e950be3bf8ee82371b4f68f0470`; ejecución `47575959771`.
+- Windows y Ubuntu/Linux completaron sus suites automatizadas correctamente; el build portable Windows x64 también terminó correctamente sobre ese mismo SHA.
+- El artefacto temporal de CI `MediaRename-Windows-x64` se generó con 40,958,074 bytes; digest SHA-256 `82216a01b9f71f5877e00829573271cb85f31fac3dcd65bf71ecec653a36bd37`. Es un artefacto de CI, no una publicación oficial.
+- La primera ejecución había detectado el caso `Show Season 2 Chapter 09`; se corrigió añadiendo `chapter` al detector de pares temporada/capítulo. La nueva ejecución completa pasó en el SHA corregido.
+- PR #39 fusionada con squash en `a49f04aa072088f0e8835e264815bffde737e9e6`.
+- Se añadieron regresiones para `SUITS 04T7`, `Banshee T3 006`, `Banshee 3-005`, variantes Session/Su/Season/Temporada y protección frente a calificadores Volume/Vol/Tomo/Parte/Part/Libro/Book.
+- Solo se usaron nombres sintéticos; no se probaron bibliotecas reales de vídeos. No se accedió a la base de datos personal.
+- RC4.7 sigue siendo la última versión oficial. RC4.8 aún requiere revisión integrada final, actualización de metadatos/notas, CI sobre el commit de release y verificación del ZIP final.
+
+## Siguiente paso para cierre RC4.8
+1. Revisar el estado de `main` después de PR #39 y ejecutar la validación completa sobre el SHA integrado, no asumir que el CI de la rama sustituye esa comprobación.
+2. Hacer una revisión final enfocada de parser, migraciones y flujo de filesystem; no abrir nuevas iteraciones de bajo valor salvo que aparezca un fallo reproducible de riesgo real.
+3. Actualizar versión, README, CHANGELOG y etiquetas del workflow a RC4.8 en una rama de release y PR.
+4. Validar Windows, Ubuntu/Linux y build portable Windows x64 sobre el SHA exacto de release; corregir cualquier fallo antes de integrar.
+5. Descargar/inspeccionar el ZIP de la ejecución final o generar el paquete desde el SHA integrado; verificar estructura, ejecutable, tamaño, integridad y SHA-256. Publicar RC4.8 solo después de esa verificación.
+- Limitaciones que deben quedar explícitas en las notas: no se han ejecutado pruebas manuales con bibliotecas reales de vídeo ni pruebas físicas de monitores/DPI; la validación de interfaz disponible es automatizada/offscreen.
