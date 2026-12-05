@@ -475,7 +475,8 @@ class MissingDialog(QDialog):
         browser=QTextBrowser(); layout.addWidget(browser,1); html=[]
         if not items: html.append('<h3>No se detectaron huecos internos.</h3><p>Solo se revisaron las temporadas y novelas presentes en esta operación. Los episodios finales solo se calculan si se conoce el total esperado.</p>')
         for x in items:
-            label=x['title']+(f" — Temporada {x['season']}" if x['collection_type']=='series' and x['season'] is not None else '')
+            kind = 'Serie' if x['collection_type'] == 'series' else 'Novela'
+            label=f"[{kind}] {x['title']}"+(f" — Temporada {x['season']}" if x['collection_type']=='series' and x['season'] is not None else '')
             nums=', '.join(f'{n:02d}' for n in x['missing'])
             html.append(f"<p><b>{label}</b><br>Faltan {len(x['missing'])} capítulos: {nums}</p>")
         browser.setHtml(''.join(html))
