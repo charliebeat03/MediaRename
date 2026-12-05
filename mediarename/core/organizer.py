@@ -274,6 +274,21 @@ class Organizer:
                     shutil.copystat(source, destination, follow_symlinks=False)
                 except OSError:
                     pass
+                # La copia de metadatos puede ceder el control a otro proceso.
+                # Verificar de nuevo que el destino siga siendo el archivo creado
+                # por esta operación antes de retirar el original.
+                try:
+                    final_destination = os.lstat(os.fspath(destination))
+                except OSError as exc:
+                    raise OSError('No se pudo volver a verificar el destino antes de retirar el original.') from exc
+                reparse_flag = getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0)
+                if (
+                    Organizer._stat_identity(final_destination) != created_identity
+                    or not stat.S_ISREG(final_destination.st_mode)
+                    or (reparse_flag and getattr(final_destination, 'st_file_attributes', 0) & reparse_flag)
+                    or int(final_destination.st_size) != copied_bytes
+                ):
+                    raise OSError('El destino fue sustituido o cambió antes de retirar el original; se conserva.')
                 if cancel_event is not None and cancel_event.is_set():
                     raise MoveCancelled('Movimiento cancelado antes de retirar el original.')
                 # Última comprobación justo antes del unlink. No borrar una ruta
