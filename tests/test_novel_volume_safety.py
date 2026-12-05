@@ -38,6 +38,7 @@ def test_explicit_chapter_marker_wins_without_using_volume_number_as_chapter(
 ):
     result = identify(f"/tmp/{filename}")
 
+    assert result.title == "Amor Negro"
     assert result.episode == expected_chapter
     assert result.season is None
     # A chapter marker alone does not prove whether this is a novel or series.
@@ -73,4 +74,18 @@ def test_canonical_novel_chapter_stays_bound_to_matching_parent_folder(tmp_path)
     assert result.title == "Amor Negro"
     assert result.episode == 3
     assert result.season is None
+    assert result.status == "auto_candidate"
+
+
+
+def test_confirmed_novel_alias_survives_volume_qualifier_and_classifies_chapter():
+    result = identify(
+        "/tmp/Amor Negro Libro 3 Chapter 021.mp4",
+        aliases={"amor negro": ("Amor Negro", "novel")},
+    )
+
+    assert result.title == "Amor Negro"
+    assert result.episode == 21
+    assert result.season is None
+    assert result.collection_type == "novel"
     assert result.status == "auto_candidate"
