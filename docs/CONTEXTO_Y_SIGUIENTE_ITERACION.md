@@ -50,11 +50,12 @@
 - Pruebas sintéticas inyectan fallos de `complete_file_operation` y `complete_reversal`, verifican que el archivo no se pierde y que la recuperación sincroniza `current_path` y los estados `organized`/`restored`.
 - PR #18 fusionada después de pasar Windows, Ubuntu y build portable. Las operaciones físicamente completadas quedan en `running` con evento `sync_pending` si falla el registro final, para que el arranque las reconcilie.
 
-## Siguiente trabajo después de PR #18
-1. Probar los diálogos en resoluciones bajas y monitores con escala DPI alta; ajustar solo si las pruebas de geometría revelan desbordamientos.
-2. Continuar auditoría de movimientos y reversión, especialmente destinos creados concurrentemente, symlinks en componentes de ruta, permisos, cambios del archivo de origen durante una copia y limpieza de copias parciales: destino creado concurrentemente, symlinks, directorios, permisos, cancelación, copia parcial entre volúmenes, cierre tras copiar y antes de borrar el original, cierre tras borrar el original y antes de actualizar SQLite, y conflictos al restaurar.
-3. Revisar migraciones de esquemas v1-v4, ya que la prueba existente cubre v5→v6 y no basta para afirmar compatibilidad con cualquier base antigua.
-4. Solo después de cerrar fallos críticos valorar RC4.8, generar ZIP portable nuevo, comprobar su integridad y SHA-256. No cambiar ni borrar la base de datos del usuario.
+## Siguiente trabajo después de PR #19
+1. Auditar symlinks en componentes padre de las rutas de origen/destino, permisos insuficientes y sustituciones concurrentes de directorios.
+2. Auditar la reversión: colisiones, symlinks colgantes, destinos creados concurrentemente, permisos, interrupciones y recuperación segura sin sobrescrituras.
+3. Probar diálogos en resoluciones bajas y monitores con escala DPI alta; ajustar solo si las pruebas revelan desbordamientos.
+4. Revisar migraciones SQLite de esquemas v1-v4; la prueba existente cubre v5→v6 y no demuestra compatibilidad con todas las bases antiguas.
+5. Solo después de cerrar fallos críticos valorar RC4.8 y generar un ZIP portable nuevo, comprobar integridad y SHA-256. No cambiar ni borrar la base de datos del usuario.
 
 ## Reglas permanentes de seguridad y continuidad
 - No mover por aproximación archivos desconocidos o ambiguos.
@@ -66,13 +67,15 @@
 - Nunca fusionar una PR hasta validar el SHA exacto en Windows/Linux y el empaquetado portable cuando el workflow lo incluya.
 
 
-## Iteración en curso: endurecimiento de copia entre volúmenes
+## Iteración completada: PR #19, integridad de copia entre volúmenes
 - Auditoría de `_move_without_overwrite()` encontró que comparar solo tamaños no detectaba una modificación del archivo original con igual longitud durante la copia. También se usaba `Path.exists()`, que no detecta symlinks colgantes, y la limpieza del destino parcial no verificaba la identidad del objeto antes de borrarlo.
 - Rama de trabajo: `fix/cross-volume-copy-integrity`.
 - Cambio propuesto: abrir el origen una sola vez, comparar identidad y metadatos del descriptor antes/después de copiar, comprobar que la ruta siga apuntando al mismo archivo justo antes de retirar el original y limpiar el destino solo si conserva la identidad del archivo creado por esta operación. Los destinos existentes incluyen symlinks colgantes.
 - Pruebas nuevas: modificación de contenido con tamaño idéntico durante la copia; sustitución del origen durante la copia; symlink colgante en el destino. La sustitución del origen conserva el archivo nuevo y deja la copia previa en destino para revisión.
-- Esta iteración aún no se considera validada hasta que pasen CI Windows/Linux y build portable sobre el SHA exacto de la PR.
-- Siguiente: revisar rutas padre con symlinks, carrera al cancelar hard-link, fallos de permisos y recuperación de destinos parciales.
+- PR #19 fusionada con squash en `131ac211fb72b2c76aa2b63f74c4987d5fe9516c`.
+- SHA final validado antes de fusionar: `31bb61ef7855c71744919e78ce9577078fe185d5`; ejecución CI `47527828745`: Windows, Ubuntu y build portable Windows x64 completados correctamente.
+- La validación es automatizada y sintética; no equivale a una prueba con bibliotecas de vídeo reales.
+- Siguiente: auditar symlinks en componentes padre, permisos, colisiones y conflictos de restauración.
 
 
 ## Seguimiento de PR #19: validación inicial fallida y corrección
@@ -81,5 +84,5 @@
 - CI inicial: fallaron las pruebas Linux y Windows; el empaquetado portable quedó omitido por dependencia de los tests.
 - Diagnóstico confirmado en los logs: el helper de pruebas `_force_cross_volume_stats` altera `Path.stat()` para simular volúmenes. En Python, `Path.lstat()` también termina usando el método parcheado en esta versión, por lo que comparar su `st_dev` con `os.fstat()` generaba una falsa detección de sustitución antes de copiar. Esto también impedía alcanzar la lógica de cancelación y hacía fallar cuatro pruebas Linux y tres Windows.
 - Corrección aplicada en la rama: usar `os.lstat(os.fspath(path))` para obtener metadatos reales del sistema de archivos y no la simulación de `Path.stat()`; en cancelación del hard-link, comprobar identidad del destino antes de eliminarlo.
-- No fusionar PR #19 ni generar RC4.8 hasta que Windows, Linux y build portable pasen sobre el mismo SHA final.
-- Próxima acción: revisar el nuevo CI; si pasa, continuar auditoría de symlinks en componentes padre, permisos y carreras de restauración. Si falla, descargar logs, corregir y documentar el siguiente intento.
+- PR #19 se fusionó únicamente después de que Windows, Linux y build portable pasaran sobre el mismo SHA final.
+- La PR #19 ya está integrada en `main`; no se ha generado RC4.8. La siguiente iteración se centrará en symlinks de directorios padre, permisos y carreras/conflictos de reversión.
