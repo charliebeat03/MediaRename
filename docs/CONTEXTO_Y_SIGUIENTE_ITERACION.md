@@ -243,3 +243,13 @@
 
 - CI inicial de PR #24, ejecución `47532839406`, SHA anterior `81ae57983486ca1934763054866ed6e4e4d77ddd`: Linux falló en la aserción de bytes porque el propio test mantenía parcheado `Path.open` para denegar la lectura y luego intentaba leer el original con ese método. Se corrigió restaurando `Path.open` original después de ejecutar la operación; no fue un fallo de producción.
 - Nueva CI sobre SHA `5cb0a1ac1ee6b11665bc0ee4659c09ddd5d7a477`, ejecución `47532896162`: Windows y Ubuntu/Linux aprobados; build portable Windows x64 en cola. La PR sigue abierta hasta validar el empaquetado.
+
+
+## Seguimiento de PR #25: geometría mínima de diálogos y escalado DPI
+- PR: https://github.com/charliebeat03/MediaRename/pull/25
+- Rama: `fix/tiny-screen-dialog-sizing`.
+- Hallazgo: `fit_dialog_to_screen()` imponía mínimos absolutos de 320x280 píxeles aunque el área lógica disponible fuese menor. En pantallas pequeñas o con escalado DPI elevado, el diálogo podía exceder el monitor pese al ajuste responsive.
+- Cambio: calcular el espacio en píxeles lógicos a partir de `QScreen.availableGeometry()`, reducir márgenes cuando sea necesario y limitar tanto tamaño como mínimos al área real.
+- Pruebas sintéticas nuevas para geometrías 240x180 y 24x16; verifican dimensiones, mínimos y posición dentro del área. Las pruebas existentes de ReviewDialog y PreferencesDialog siguen comprobando las áreas desplazables.
+- No se afirma validación física en monitores reales ni de todos los controladores DPI.
+- SHA actual: `4f1a8ebb0c8132cb8ce87f7e9bda53e6c2c4dd30`. CI de esa rama iniciada; revisar la ejecución más reciente antes de fusionar.
