@@ -191,3 +191,12 @@
 
 - Segunda CI de PR #23, ejecución `47531562771`: Windows y Linux fallaron por la misma aserción de segunda apertura. La primera validación ya era correcta; el error estaba en el bloque final, que exigía una fila en `aliases` y `learned_rules` para v1/v2 aunque esas tablas se introducen en v3 y correctamente permanecían vacías. Resultado: 149 pruebas pasaron y 2 fallaron por esa expectativa incorrecta.
 - Corrección adicional en el SHA `c55a60249e15a9888c30e8d3e418f53f853427cd`: la comprobación de segunda apertura ahora espera una fila para v3/v4 y cero para v1/v2. La PR sigue abierta; exigir CI completa sobre el SHA actualizado antes de fusionar.
+
+
+## Corrección de alcance y fidelidad de fixtures en PR #23
+- Revisión de la DDL histórica en `mediarename/data/database.py` (commit histórico `14b9522f7db0`) confirmó que el esquema Python v1 ya contiene `aliases`, `learned_rules`, `identification_results`, `expected_episodes`, `missing_episodes` y `context_signature`. La migración v3 usa `CREATE TABLE IF NOT EXISTS` para completar esquemas C# antiguos, no porque esas tablas faltaran en todo snapshot Python v1/v2.
+- Se corrigió el fixture parametrizado v1-v4 para reflejar esa DDL real: v1 sin `scan_job_warnings`, v2+ con avisos; los registros de alias/reglas/identificación/episodios se preservan en todas las versiones Python. La DDL también refleja restricciones, índices, valores por defecto y relaciones de la versión.
+- Se añadió un caso separado de esquema C# v0.1/v0.2 con `user_version=2`, basado en la forma ya documentada en `tests/test_scanner_database.py`: sin tablas v3 y sin `context_signature`. Incluye filas históricas en ajustes, escaneo, colección, temporada, medio, revisión, operación, historial y avisos; verifica migraciones v3/v4, índices posteriores, integridad y segunda apertura.
+- La descripción de PR #23 se actualizó para distinguir snapshots Python versionados del esquema C# antiguo, y para no atribuir a las versiones Python una estructura que no tenían.
+- Último SHA de la rama al actualizar este registro: `dea480695246bc13a6975a16378c45604c2c0fb4`; ejecución CI `47532305033` iniciada sobre ese SHA. Comprobar también la ejecución posterior correspondiente al SHA final más reciente antes de fusionar.
+- PR #23 sigue abierta. No fusionar hasta CI Windows/Linux y build portable aprobados sobre el mismo SHA final.
