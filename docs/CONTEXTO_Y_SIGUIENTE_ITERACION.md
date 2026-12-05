@@ -428,3 +428,20 @@
 - Tras completar PR #32, alinear los textos visibles y el nombre del workflow con la versión real sin cambiar arbitrariamente el número de paquete; añadir una comprobación automática de coherencia de versiones si puede hacerse sin introducir dependencias.
 
 - Actualización de CI: en la ejecución `47571836847`, Ubuntu/Linux completó correctamente; Windows continúa ejecutando `pytest`. La compilación de módulos y validación de metadatos ya pasaron en ambos jobs. El empaquetado portable depende de que terminen ambas suites. PR #32 sigue abierta y no se ha fusionado.
+
+## Iteración completada: PR #32, cancelación y sincronización SQLite
+- PR: https://github.com/charliebeat03/MediaRename/pull/32
+- SHA validado: `018815875912fe7051285a6d93892678dd65f578`.
+- CI run `47571836847`: Windows, Ubuntu/Linux y build portable Windows x64 completados correctamente sobre el mismo SHA.
+- PR #32 fusionada con squash en `0961187cb3d0c5cde113e8c86d32e6bdd9d6a7d4`.
+- Corrección de producción: `MoveCancelled` después del movimiento físico deja operación `running/sync_pending` para recuperación; antes del movimiento sigue siendo cancelación real.
+- Cinco pruebas nuevas cubren organización y reversión con excepción tardía, fallo al registrar sync_pending, cancelación tras último bloque copiado y callback de progreso fallido.
+- Sin cambios de esquema SQLite, sin hashes de medios y sin acceso a la base de datos personal.
+
+## Siguiente iteración: coherencia de versión y calidad de metadatos
+- Corregir README, workflow y BAT de compilación que todavía muestran RC4.5/RC4.2, sin cambiar la versión técnica real RC4.7 ni declarar RC4.8 prematuramente.
+- Añadir una prueba automática de coherencia entre `pyproject.toml`, encabezado de CHANGELOG, README y nombres visibles del workflow/BAT.
+- Mantener nombres de archivos/workflow estables para no romper enlaces ni automatizaciones; solo corregir sus títulos visibles.
+- Verificar que el README no prometa más de lo que la versión RC4.7 contiene.
+- Ejecutar CI Windows/Linux y empaquetado portable en el SHA exacto.
+- Después seguir con auditoría de migraciones, configuración portable y persistencia de datos.
