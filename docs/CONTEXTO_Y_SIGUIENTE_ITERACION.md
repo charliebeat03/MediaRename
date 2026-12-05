@@ -454,3 +454,33 @@
 - Primera ejecución CI `47572731477` detectó un defecto en la expresión de la prueba, no en el producto: el CHANGELOG rotula la release como `RC4.7`, no como `1.0.0 RC4.7`. Se corrigió la aserción para coincidir con el formato real.
 - Reejecución CI `47572815410` sobre SHA intermedio `50e3c6709c9827eafca9ff4c7ea7daeb3b507c3b`; la última corrección generó SHA `de5111d22d116a78caad244c1788ad0740890e14` y debe validarse sobre este SHA final. No fusionar hasta verificar Windows/Linux y portable sobre el mismo SHA.
 - No cambia la versión de paquete, no publica RC4.8 ni altera código funcional.
+
+
+## Iteración completada: PR #33, coherencia de metadatos RC4.7
+- PR: https://github.com/charliebeat03/MediaRename/pull/33
+- SHA validado en CI: `8c6d2b6c5d5ec34ba1970f16e86eef49d9125ce6`.
+- CI ejecución `47572905488`: Windows, Ubuntu/Linux y build portable Windows x64 completados correctamente sobre el mismo SHA.
+- La prueba `tests/test_release_metadata.py` valida la coherencia entre `pyproject.toml`, README, CHANGELOG, nombre visible del workflow y etiqueta del BAT.
+- README y etiquetas visibles alineados con RC4.7; las notas RC4.5 permanecen identificadas como históricas. No cambia la versión técnica del paquete ni se declara RC4.8.
+- PR #33 fusionada con squash en `a79c59f4e624da82b376b5e2cb23c6185c9accdd`.
+- No se publicó una nueva RC. RC4.7 continúa siendo la última versión oficial.
+
+## Iteración en curso: auditoría de persistencia del directorio de usuario y arranque portable
+- Rama: `audit/portable-user-data-persistence`.
+- Objetivo: demostrar mediante pruebas que una instalación portable o empaquetada no crea la base de datos junto al ejecutable ni dentro de `_MEIPASS`, y que el arranque conserva la base existente del usuario.
+- Inspección de código en `mediarename/app.py`: `data_directory()` prioriza `LOCALAPPDATA/MediaRename`, usa `APPDATA/MediaRename` si LOCALAPPDATA está ausente/vacío y, si ambas faltan, usa `~/.local/share/MediaRename`. La base se abre como `mediarename.db` dentro de ese directorio.
+- `Database.__init__()` crea el directorio padre y llama a `initialize()`; las migraciones actuales llegan a esquema 6 y se ejecutan sobre la ruta recibida. No se encontró una ruta de datos relativa al ejecutable en el arranque inspeccionado.
+- El empaquetado actual usa PyInstaller `--onedir`; no existe un archivo `.spec` versionado ni un directorio de configuración portable separado. El icono se integra como recurso del ejecutable. No se ha encontrado un recurso externo que requiera resolver rutas dentro de `_MEIPASS`.
+- Pruebas añadidas en `tests/test_app_data_persistence.py`: precedencia LOCALAPPDATA, fallback APPDATA, fallback de HOME, independencia frente a `sys.executable`/`sys._MEIPASS`, y arranque simulado sobre una base preexistente con preferencias, colección y alias conservados.
+- Primer commit de pruebas: `00eae38de4a6de2a45916e62c63443fc14fa65d9`.
+- PR abierta: https://github.com/charliebeat03/MediaRename/pull/34. SHA inicial validado por GitHub: `3bef0b00247bd6505cc063ad090f717b5de554cd`.
+- CI ejecución `47573324634`: al actualizar esta nota, Ubuntu había llegado a la suite Linux y Windows instalaba dependencias; validación de metadatos y compilación de módulos ya habían pasado en Ubuntu. Suites completas y empaquetado portable aún pendientes. No fusionar hasta los tres trabajos en el SHA exacto.
+- No se ha leído ni modificado ninguna base de datos personal.
+- Alcance de la validación: pruebas automatizadas con SQLite y rutas temporales; no equivale a ejecutar el ZIP en un Windows físico ni a validar permisos reales de carpetas protegidas.
+- Siguiente: completar las pruebas, revisar si el flujo de logging/creación de directorios falla de forma segura ante permisos denegados, crear PR desde esta rama y exigir CI Windows/Linux + build portable sobre el SHA exacto.
+
+## Próxima auditoría después de persistencia
+1. Revisar la cadena completa de migraciones SQLite y los límites de compatibilidad histórica, sin duplicar fixtures v1-v4 y v5-v6 ya existentes.
+2. Auditar identificación y clasificación de nombres con distractores, alias ambiguos y colecciones homónimas, buscando casos reales reproducibles que aún no estén cubiertos.
+3. Revisar el paquete portable generado: estructura, ejecutable, recursos incluidos y ausencia de datos de usuario dentro de la carpeta distribuida.
+4. Hacer una pasada global de regresión en Windows/Linux y empaquetado portable. RC4.8 permanece bloqueada hasta cerrar hallazgos críticos y verificar un ZIP generado desde el SHA final integrado.
