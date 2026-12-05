@@ -1,8 +1,15 @@
-# MediaRename 1.0.0 RC4.3
+# MediaRename 1.0.0 RC4.4
 
 Organizador de vídeos de **series y novelas** para Windows 10/11. Analiza los nombres de archivo, identifica episodios/capítulos, reutiliza bibliotecas existentes y aplica nombres consistentes. No reproduce ni inspecciona el contenido audiovisual.
 
-## Novedades de RC4.2
+## Novedades de RC4.4
+
+- Reconoce formatos mixtos como `SUITS 04T7`, `Banshee T3 006` y `Banshee 3-005`.
+- Interpreta números de temporada/capítulo aunque falte la etiqueta de uno de ellos, siempre que el patrón sea suficientemente claro.
+- La extracción del título utiliza los mismos formatos que el identificador, para que el aprendizaje no guarde alias contaminados con números de temporada o capítulo.
+- Añade una prueba de estrés que identifica y mueve 1 200 archivos sintéticos con combinaciones de nombres reales.
+
+## Novedades anteriores (RC4.2)
 
 - Modelo adaptativo local integrado: trae un pequeño catálogo inicial y aprende de las correcciones y alias que confirmes en la aplicación.
 - El aprendizaje se guarda en la base SQLite local. No necesita Internet, servicios externos, modelos descargados ni dependencias de machine learning.
