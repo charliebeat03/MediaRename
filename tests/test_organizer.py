@@ -1045,7 +1045,7 @@ def test_recovery_rechecks_destination_type_without_following_last_moment_symlin
     Organizer(db).recover_interrupted()
     operation = db.get_file_operation(operation_id)
     assert operation['status'] == 'needs_review'
-    assert destination.is_symlink()
+    assert original_is_symlink(destination)
     assert target.read_bytes() == b'original-media'
     with db.connect() as conn:
         media = conn.execute('SELECT current_path,status FROM media_files WHERE id=1').fetchone()
