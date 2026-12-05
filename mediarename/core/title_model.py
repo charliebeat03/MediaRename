@@ -78,12 +78,13 @@ class OptionalTitleModel:
                        WHERE rule_type='manual_confirmation' ORDER BY id"""
                 ).fetchall()
                 pattern_rows = db.execute(
-                    """SELECT rule_value FROM learned_rules
+                    """SELECT id, rule_value FROM learned_rules
                        WHERE rule_type='filename_pattern' ORDER BY id"""
                 ).fetchall()
+                disabled_ids = self.database.get_enabled_learned_pattern_ids()
                 for row in pattern_rows:
                     pattern = decode_pattern(row["rule_value"])
-                    if pattern:
+                    if pattern and int(row["id"]) not in disabled_ids:
                         self.learned_patterns.append(pattern)
                 for row in learned:
                     value = str(row["rule_value"] or "")
