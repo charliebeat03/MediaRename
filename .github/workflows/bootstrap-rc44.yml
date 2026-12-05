@@ -1,4 +1,4 @@
-name: MediaRename RC4.7 CI y empaquetado Windows
+name: MediaRename RC4.8 CI y empaquetado Windows
 on:
   workflow_dispatch:
   push:

@@ -1,3 +1,14 @@
+## 1.0.0rc4.post8 — RC4.8 (cierre de auditorías y regresión final)
+
+- Amplía la regresión de identificación para formatos mixtos de temporada/capítulo, incluidos `SUITS 04T7`, `Banshee T3 006` y `Banshee 3-005`.
+- Reconoce correctamente `Chapter` cuando aparece junto a una temporada expresada por separado, por ejemplo `Show Season 2 Chapter 09`.
+- Añade cobertura para Session/Su/Season/Temporada con Episode/Chapter/Capítulo.
+- Protege contra la interpretación de Volume/Vol/Tomo/Parte/Part/Libro/Book como temporada o capítulo por sí solos.
+- Mantiene el comportamiento conservador: números ambiguos y nombres no identificados con seguridad siguen en revisión.
+- Integra las auditorías de persistencia de datos locales, rechazo de esquemas SQLite futuros, recuperación de migraciones parciales y fidelidad de snapshots históricos.
+- Refuerza las pruebas de recuperación, colisiones, symlinks, permisos y consistencia de movimientos/reversiones integradas en las iteraciones anteriores.
+- Validación automatizada Windows, Ubuntu/Linux y build portable Windows x64 requerida para este candidato.
+
 ## 1.0.0rc4.post7 — RC4.7 (seguridad de identificación de novelas)
 
 - Los marcadores explícitos en inglés `Chapter` se reconocen como capítulos.

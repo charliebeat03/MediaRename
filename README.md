@@ -1,11 +1,12 @@
-# MediaRename 1.0.0 RC4.7
+# MediaRename 1.0.0 RC4.8
 
-## Novedades de RC4.7
+## Novedades de RC4.8
 
-- Refuerzo de la seguridad de identificación de novelas: `Chapter` se reconoce como marcador de capítulo.
-- Los calificadores de volumen, tomo, parte y libro no se interpretan por sí solos como capítulos o temporadas.
-- Se amplía la cobertura de regresión para alias confirmados y números de volumen.
-- Los casos ambiguos permanecen en revisión y no se mueven automáticamente.
+- Cierre de auditorías de persistencia SQLite, recuperación segura y compatibilidad de migraciones históricas.
+- Mayor cobertura de identificación para formatos mixtos de temporada y capítulo, incluidos `SUITS 04T7`, `Banshee T3 006` y `Banshee 3-005`.
+- Corregido el reconocimiento de `Chapter` al combinarse con una temporada escrita por separado.
+- Se verifica que Volume/Vol/Tomo/Parte/Part/Libro/Book no se conviertan por sí solos en temporada o capítulo.
+- Los casos ambiguos continúan en revisión y no se mueven automáticamente.
 
 ## Novedades anteriores de RC4.5
 
