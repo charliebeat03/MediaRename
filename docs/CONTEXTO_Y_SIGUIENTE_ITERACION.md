@@ -488,3 +488,20 @@
 5. **Interfaz:** conservar las pruebas de geometría y desplazamiento existentes; realizar revisión manual en Windows 10 si se dispone de equipo/monitor. No afirmar prueba física basándose en Qt offscreen.
 6. **Cierre:** corregir hallazgos críticos, ejecutar CI Windows/Linux y portable sobre el SHA final, actualizar versión/changelog/notas de RC4.8, generar ZIP desde el commit integrado, verificarlo y solo entonces publicar la RC.
 - Límite conocido: no se ha realizado aún una prueba manual con bibliotecas reales de vídeos ni una prueba física de todos los monitores/DPI. Documentar estas limitaciones en las notas de RC si no pueden realizarse antes de la entrega.
+
+
+## Iteración en curso: protección ante bases SQLite de versiones futuras
+- Rama: `audit/reject-newer-database-schema`.
+- Hallazgo: `Database.initialize()` solo aplicaba migraciones cuando `user_version < SCHEMA_VERSION`; si una versión anterior abría una base con esquema superior al que conoce, no rechazaba explícitamente la base y continuaba el arranque. Eso podía provocar fallos confusos o que código antiguo trabajara sobre un esquema que desconoce.
+- Corrección: se introduce `UnsupportedDatabaseVersionError`; antes de activar WAL o ejecutar migraciones se compara `PRAGMA user_version` con `SCHEMA_VERSION`. Si la base es más nueva, se aborta con un mensaje que pide actualizar MediaRename y declara que no se modificaron los datos.
+- Pruebas: base sintética con `user_version=SCHEMA_VERSION+1`, tabla y fila centinela. Comprueba excepción explícita, conservación de versión, fila, journal_mode e integridad SQLite. También comprueba que una base nueva vacía sigue inicializándose a esquema actual.
+- No se toca la base de datos personal; las pruebas usan `tmp_path`.
+- Commits de rama: producción `c8c229e70c09c8873dce6ca4b46b55cf72da9319`; pruebas `b0c538155de78cc94fea4d7870b56e28ff046a18`.
+- Pendiente: ejecutar CI Windows/Linux y build portable sobre el SHA final; revisar logs y no fusionar hasta que los tres trabajos pasen.
+- Esta protección no sustituye las pruebas históricas v1-v4 y v5-v6 ya integradas; complementa su cobertura al proteger el sentido inverso (aplicación antigua frente a base futura).
+
+## Auditoría de migraciones: siguiente revisión
+1. Revisar las migraciones v1-v6 frente a snapshots reales históricos disponibles en el repositorio, especialmente el origen C# 0.1/0.2 y la transición Python v5→v6.
+2. Comprobar transacciones/atomicidad cuando una migración falla a mitad, dado que `sqlite3.executescript()` tiene semántica de commit propia. Diseñar una prueba aislada antes de modificar el mecanismo.
+3. Comprobar que un esquema con versión futura se rechaza antes de cualquier cambio, ya cubierto por esta iteración.
+4. Verificar tablas, índices, restricciones, foreign keys, secuencias e idempotencia tras segunda apertura; no duplicar pruebas que ya lo demuestren.
