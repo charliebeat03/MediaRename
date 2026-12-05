@@ -186,6 +186,7 @@ class OrganizeWorker(QThread):
                 learned = title_model.identify_from_learned_pattern(Path(v.full_path).name)
                 if learned and (item.status == 'review'
                                 or item.collection_type != learned['collection_type']
+                                or normalize_collection_name(item.title or '') != normalize_collection_name(learned['title'])
                                 or item.season != learned['season']
                                 or item.episode != learned['episode']):
                     from dataclasses import replace
