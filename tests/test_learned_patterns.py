@@ -133,3 +133,23 @@ def test_pattern_management_marks_conflicting_assignments(tmp_path):
     records = db.list_learned_patterns()
     assert len(records) == 2
     assert all(item["conflict"] for item in records)
+
+
+def test_same_layout_for_different_collections_is_not_a_conflict(tmp_path):
+    db = _confirm_example(
+        tmp_path, "Serie Epsilon 008Q2.mkv", "Serie Epsilon", "series", 2, 8
+    )
+    other = build_pattern(
+        "Serie Zeta 008Q2.mkv", "Serie Zeta", "series", 2, 8
+    )
+    assert other is not None
+    with db.connect() as conn:
+        collection_id = conn.execute(
+            "SELECT id FROM collections WHERE normalized_title='serie epsilon' AND collection_type='series'"
+        ).fetchone()["id"]
+        other["title"] = "Serie Zeta"
+        conn.execute(
+            "INSERT INTO learned_rules(scope,collection_id,rule_type,rule_value) VALUES('global',?,'filename_pattern',?)",
+            (collection_id, __import__("mediarename.core.learned_patterns", fromlist=["encode_pattern"]).encode_pattern(other)),
+        )
+    assert all(not item["conflict"] for item in db.list_learned_patterns())
