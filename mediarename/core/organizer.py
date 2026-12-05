@@ -605,7 +605,7 @@ class Organizer:
             if unsafe_path:
                 detail = 'Una ruta cambió durante la inspección, no se pudo verificar o contiene un enlace simbólico/objeto no regular. Requiere revisión manual.'
                 self.database.reconcile_operation(operation['id'], 'needs_review', detail)
-                messages.append(f"#{operation['id']}: ruta cambió o no es regular; no se modificó ningún archivo.")
+                messages.append(f"#{operation['id']}: ruta no regular, enlace simbólico o cambio durante la inspección; no se modificó ningún archivo.")
             elif source_exists and not destination_exists:
                 detail = 'Recuperación: el origen existe y el destino no; el movimiento no llegó a completarse.'
                 self.database.reconcile_operation(operation['id'], 'failed', detail)
