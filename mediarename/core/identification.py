@@ -97,7 +97,7 @@ def extract_title_candidate(filename: str) -> str:
 def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple[str, ...] = (),
              aliases: dict[str, str | tuple[str, str]] | None = None) -> Identification:
     path_obj = PureWindowsPath(path) if '\\' in path else Path(path)
-    name = _effective_stem(path_obj)
+    name = NOISE.sub(lambda match: ' ' * len(match.group()), _effective_stem(path_obj)).rstrip()
 
     # Formato ya organizado por MediaRename: 03-Título T1.
     canonical = re.match(r'(?i)^(?P<episode>\d{1,4})\s*[-_.]\s*(?P<title>.+?)\s+(?:T|temporada|season)\s*0*(?P<season>\d{1,2})$', name.strip())
