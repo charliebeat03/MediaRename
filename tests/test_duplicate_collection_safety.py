@@ -101,3 +101,82 @@ def test_duplicate_novel_chapters_are_reviewed_without_inventing_seasons(tmp_pat
         ).fetchall()
     assert [row["season_number"] for row in rows] == [None, None]
     assert [row["episode_number"] for row in rows] == [12, 12]
+
+
+
+def test_same_title_series_and_novel_keep_separate_aliases_and_no_ambiguous_alias(tmp_path):
+    from mediarename.core.identification import identify
+
+    db = Database(tmp_path / "alias-collision.db")
+    series_id = db.save_confirmed_alias("Aurora", "series", "Auro")
+    novel_id = db.save_confirmed_alias("Aurora", "novel", "Auro")
+
+    assert series_id != novel_id
+    aliases = db.get_confirmed_alias_details()
+    assert "auro" not in aliases
+
+    series = identify("Auro S01E02.mkv", aliases=aliases)
+    novel = identify("Auro Capitulo 002.mp4", aliases=aliases)
+    assert (series.title, series.collection_type, series.season, series.episode) == (
+        "Auro", "series", 1, 2
+    )
+    assert (novel.title, novel.collection_type, novel.season, novel.episode) == (
+        "Auro", "novel", None, 2
+    )
+
+
+def test_manual_review_of_homonymous_types_keeps_collection_ids_and_aliases_separate(tmp_path):
+    db = Database(tmp_path / "review-homonyms.db")
+    from tests.test_review_center import _pending_review
+
+    novel_review, novel_media = _pending_review(db)
+    series_review, series_media = _pending_review(db)
+    db.resolve_review(novel_review, title="Aurora", collection_type="novel",
+                      season=None, episode=2, save_alias="AuroraAlt")
+    db.resolve_review(series_review, title="Aurora", collection_type="series",
+                      season=1, episode=2, save_alias="AuroraAlt")
+
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT m.id media_id,m.collection_id,c.collection_type,c.title "
+            "FROM media_files m JOIN collections c ON c.id=m.collection_id "
+            "WHERE m.id IN (?,?) ORDER BY c.collection_type",
+            (novel_media, series_media),
+        ).fetchall()
+    assert len(rows) == 2
+    assert {row["collection_type"] for row in rows} == {"series", "novel"}
+    assert len({row["collection_id"] for row in rows}) == 2
+    assert "auroraalt" not in db.get_confirmed_alias_details()
+
+
+def test_homonymous_series_and_novel_have_separate_missing_episode_reports(tmp_path):
+    db = Database(tmp_path / "missing-homonyms.db")
+    source = tmp_path / "input"
+    source.mkdir()
+    destination = tmp_path / "library"
+    job = db.start_scan(str(source), str(destination))
+    videos, identifications = [], []
+    records = [
+        ("Aurora S01E01.mkv", "Aurora", 1, 1, "series"),
+        ("Aurora S01E03.mkv", "Aurora", 1, 3, "series"),
+        ("Aurora Capitulo 001.mp4", "Aurora", None, 1, "novel"),
+        ("Aurora Capitulo 003.mp4", "Aurora", None, 3, "novel"),
+    ]
+    for index, (filename, title, season, episode, kind) in enumerate(records):
+        path = source / filename
+        path.write_bytes(f"fixture-{index}".encode())
+        videos.append(VideoFile(str(path), filename, path.suffix, path.stat().st_size,
+                                f"2026-01-01T00:00:{index:02d}+00:00"))
+        identifications.append(Identification(str(path), title, season, episode, kind,
+                                              "synthetic", 98, "auto_candidate"))
+    db.store_scan(job, videos, [])
+    db.save_identifications(job, identifications)
+    db.finish_scan(job, len(videos), "completed")
+    db.save_expected_total("Aurora", "series", 1, 4)
+    db.save_expected_total("Aurora", "novel", None, 5)
+
+    report = db.get_missing_episode_report(job)
+    assert len(report) == 2
+    by_type = {item["collection_type"]: item for item in report}
+    assert by_type["series"]["missing"] == [2, 4]
+    assert by_type["novel"]["missing"] == [2, 4, 5]
