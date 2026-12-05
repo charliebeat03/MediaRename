@@ -1335,3 +1335,72 @@ def test_recovery_state_matrix_preserves_paths_database_and_history(tmp_path):
             str(destination) if scenario == 'destination_only' else str(source)
         )
         assert f"recovery_{expected_operation_status}" in events
+
+
+def test_recovery_rechecks_nonregular_objects_created_after_presence_snapshot(tmp_path, monkeypatch):
+    real_presence = Organizer._path_presence
+    for location in ('source', 'destination'):
+        for object_kind in ('dangling_symlink', 'directory'):
+            case = tmp_path / location / object_kind
+            case.mkdir(parents=True)
+            db = Database(case / 'db.sqlite')
+            info = Identification(str(case / 'input.mp4'), 'Show', 1, 1, 'series', 'S01E01', 99, 'confirmed')
+            job, source = _scan(db, case, 'input.mp4', info)
+            destination = case / 'dest' / 'input.mp4'
+            destination.parent.mkdir()
+            target = case / 'external-target.mp4'
+            target.write_bytes(b'external-data')
+            occupied = source if location == 'source' else destination
+            injected = False
+
+            def replace_after_snapshot(path):
+                nonlocal injected
+                result = real_presence(path)
+                should_inject = (
+                    not injected and path == occupied
+                    and ((location == 'source' and result is True)
+                         or (location == 'destination' and result is False))
+                )
+                if should_inject:
+                    if location == 'source':
+                        occupied.unlink()
+                    if object_kind == 'dangling_symlink':
+                        occupied.symlink_to(case / 'missing-target.mp4')
+                    else:
+                        occupied.mkdir()
+                    injected = True
+                return result
+
+            monkeypatch.setattr(Organizer, '_path_presence', staticmethod(replace_after_snapshot))
+            operation_id = _running_operation(db, 1, source, destination)
+            try:
+                messages = Organizer(db).recover_interrupted()
+            except (OSError, NotImplementedError):
+                if object_kind != 'dangling_symlink':
+                    raise
+                monkeypatch.setattr(Organizer, '_path_presence', staticmethod(real_presence))
+                continue
+            finally:
+                monkeypatch.setattr(Organizer, '_path_presence', staticmethod(real_presence))
+
+            operation = db.get_file_operation(operation_id)
+            assert injected
+            assert operation['status'] == 'needs_review'
+            assert messages
+            if object_kind == 'dangling_symlink':
+                assert occupied.is_symlink()
+                assert not (case / 'missing-target.mp4').exists()
+            else:
+                assert occupied.is_dir()
+            assert target.read_bytes() == b'external-data'
+            with db.connect() as conn:
+                media = conn.execute(
+                    'SELECT current_path,status FROM media_files WHERE id=1'
+                ).fetchone()
+                events = [row['event_type'] for row in conn.execute(
+                    'SELECT event_type FROM operation_history WHERE operation_id=? ORDER BY id',
+                    (operation_id,),
+                ).fetchall()]
+            assert media['current_path'] == str(source)
+            assert media['status'] == 'scanned'
+            assert 'recovery_needs_review' in events
