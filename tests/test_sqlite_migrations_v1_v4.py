@@ -354,5 +354,6 @@ def test_v1_to_v4_snapshots_upgrade_to_v6_without_losing_user_data(
         assert conn.execute("SELECT COUNT(*) FROM collections").fetchone()[0] == 1
         assert conn.execute("SELECT COUNT(*) FROM media_files").fetchone()[0] == 1
         assert conn.execute("SELECT COUNT(*) FROM operation_history").fetchone()[0] == 1
-        assert conn.execute("SELECT COUNT(*) FROM aliases").fetchone()[0] == 1
-        assert conn.execute("SELECT COUNT(*) FROM learned_rules").fetchone()[0] == 1
+        expected_v3_rows = 1 if legacy_version >= 3 else 0
+        assert conn.execute("SELECT COUNT(*) FROM aliases").fetchone()[0] == expected_v3_rows
+        assert conn.execute("SELECT COUNT(*) FROM learned_rules").fetchone()[0] == expected_v3_rows
