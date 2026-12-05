@@ -1494,3 +1494,101 @@ def test_cross_volume_move_preserves_source_if_destination_is_replaced_during_me
         media = conn.execute('SELECT current_path,status FROM media_files WHERE id=1').fetchone()
     assert media['current_path'] == str(source)
     assert media['status'] == 'confirmed'
+
+
+def test_reverse_rejects_source_replacement_after_preflight_without_touching_external_data(tmp_path, monkeypatch):
+    import pytest
+    for replacement_kind in ('dangling_symlink', 'directory'):
+        case = tmp_path / replacement_kind
+        case.mkdir()
+        db = Database(case / 'db.sqlite')
+        path = case / 'Show S01E03.mkv'
+        info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+        job, original_source = _scan(db, case, path.name, info)
+        organizer = Organizer(db)
+        moved, errors = organizer.execute(organizer.build_plan(job))
+        assert moved == 1 and not errors
+        original_operation = db.list_file_operations()[0]
+        organized = Path(original_operation['destination_path'])
+        original_reverse_move = organizer._move_without_overwrite
+        displaced = organized.with_name(organized.name + '.preserved')
+        external = case / 'external-target.bin'
+        external.write_bytes(b'external-data')
+
+        def replace_source_after_preflight(source, destination, *args, **kwargs):
+            source.replace(displaced)
+            if replacement_kind == 'dangling_symlink':
+                source.symlink_to(case / 'missing-target.bin')
+            else:
+                source.mkdir()
+            return original_reverse_move(source, destination, *args, **kwargs)
+
+        monkeypatch.setattr(organizer, '_move_without_overwrite', replace_source_after_preflight)
+        ok, message = organizer.reverse(original_operation['id'])
+
+        assert not ok and 'revisión manual' in message
+        assert displaced.is_file() and displaced.read_bytes() == b'video-fixture'
+        if replacement_kind == 'dangling_symlink':
+            assert organized.is_symlink()
+            assert not (case / 'missing-target.bin').exists()
+        else:
+            assert organized.is_dir()
+        assert external.read_bytes() == b'external-data'
+        reversal = db.list_file_operations()[0]
+        assert reversal['operation_type'] == 'move_back'
+        assert reversal['status'] == 'needs_review'
+        with db.connect() as conn:
+            media = conn.execute('SELECT current_path,status FROM media_files WHERE id=1').fetchone()
+        assert media['current_path'] == str(organized)
+        assert media['status'] == 'organized'
+        monkeypatch.setattr(organizer, '_move_without_overwrite', original_reverse_move)
+
+
+def test_reverse_refuses_destination_created_after_preflight_without_overwriting_it(tmp_path, monkeypatch):
+    for replacement_kind in ('foreign_file', 'dangling_symlink', 'directory'):
+        case = tmp_path / replacement_kind
+        case.mkdir()
+        db = Database(case / 'db.sqlite')
+        path = case / 'Show S01E03.mkv'
+        info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+        job, original_source = _scan(db, case, path.name, info)
+        organizer = Organizer(db)
+        moved, errors = organizer.execute(organizer.build_plan(job))
+        assert moved == 1 and not errors
+        original_operation = db.list_file_operations()[0]
+        organized = Path(original_operation['destination_path'])
+        foreign_destination = Path(original_operation['source_path'])
+        external = case / 'external-target.bin'
+        external.write_bytes(b'external-data')
+        original_reverse_move = organizer._move_without_overwrite
+
+        def create_destination_after_preflight(source, destination, *args, **kwargs):
+            if replacement_kind == 'foreign_file':
+                destination.write_bytes(b'foreign-data')
+            elif replacement_kind == 'dangling_symlink':
+                destination.symlink_to(case / 'missing-target.bin')
+            else:
+                destination.mkdir()
+            return original_reverse_move(source, destination, *args, **kwargs)
+
+        monkeypatch.setattr(organizer, '_move_without_overwrite', create_destination_after_preflight)
+        ok, message = organizer.reverse(original_operation['id'])
+
+        assert not ok and 'revisión manual' in message
+        assert organized.is_file() and organized.read_bytes() == b'video-fixture'
+        if replacement_kind == 'foreign_file':
+            assert foreign_destination.is_file() and foreign_destination.read_bytes() == b'foreign-data'
+        elif replacement_kind == 'dangling_symlink':
+            assert foreign_destination.is_symlink()
+            assert not (case / 'missing-target.bin').exists()
+        else:
+            assert foreign_destination.is_dir()
+        assert external.read_bytes() == b'external-data'
+        reversal = db.list_file_operations()[0]
+        assert reversal['operation_type'] == 'move_back'
+        assert reversal['status'] == 'needs_review'
+        with db.connect() as conn:
+            media = conn.execute('SELECT current_path,status FROM media_files WHERE id=1').fetchone()
+        assert media['current_path'] == str(organized)
+        assert media['status'] == 'organized'
+        monkeypatch.setattr(organizer, '_move_without_overwrite', original_reverse_move)
