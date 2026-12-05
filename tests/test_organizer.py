@@ -1474,8 +1474,11 @@ def test_cross_volume_move_preserves_source_if_destination_is_replaced_during_me
     destination = Path(plan[0].destination)
     _force_cross_volume_stats(monkeypatch, source, destination)
 
+    displaced_copy = destination.with_name(destination.name + '.displaced')
     def replace_destination(_source, target, *args, **kwargs):
-        target.unlink()
+        # Mantener vivo el inode desplazado evita que el FS lo recicle para
+        # el archivo externo y vuelve determinista la prueba de identidad.
+        target.replace(displaced_copy)
         target.write_bytes(b'foreign-replacement')
 
     monkeypatch.setattr(organizer_module.shutil, 'copystat', replace_destination)
@@ -1484,6 +1487,7 @@ def test_cross_volume_move_preserves_source_if_destination_is_replaced_during_me
     assert moved == 0 and errors
     assert source.is_file() and source.read_bytes() == b'video-fixture'
     assert destination.is_file() and destination.read_bytes() == b'foreign-replacement'
+    assert displaced_copy.is_file() and displaced_copy.read_bytes() == b'video-fixture'
     operation = db.list_file_operations()[0]
     assert operation['status'] == 'needs_review'
     with db.connect() as conn:
