@@ -553,3 +553,12 @@
 4. Revisar marcadores contradictorios, alias ambiguos, títulos numéricos, nombres de colecciones homónimas, capítulos duplicados y casos sin contexto.
 5. Añadir solo regresiones no cubiertas, con expectativas conservadoras: cualquier ambigüedad queda en revisión y nunca se autoorganiza por aproximación.
 6. Ejecutar CI Windows/Linux y portable sobre el SHA exacto antes de integrar; actualizar este documento tras el merge. Mantener RC4.8 bloqueada.
+
+
+## Iteración en curso: matriz final de identificación de nombres
+- Rama: audit/identification-release-regression-matrix.
+- Revisión previa: tests/test_identification.py ya cubre marcadores estándar, formatos canónicos, alias exactos, capítulos/temporadas separados, marcadores contradictorios, episodios cero y títulos numéricos 1899. No se duplicaron esos tests.
+- Nueva prueba tests/test_identification_release_matrix.py añade casos tabulares para los formatos documentados SUITS 04T7, Banshee T3 006, Banshee 3-005, Season/Episode, Temporada/Capítulo, Session/Su y NxN; verifica que Volume/Vol/Tomo/Parte/Part/Libro/Book no se convierten por sí solos en temporada o capítulo; conserva el año en el título y descarta calidad/codec como ruido; y exige revisión ante evidencia contradictoria.
+- Commit de pruebas: 33af25cdac3ec55edb67af0f5b4610879f67a02e.
+- Sin cambios de producción en esta primera pasada. La CI determinará si el parser actual satisface la matriz; cualquier fallo se investigará antes de tocar reglas de identificación.
+- Próximo paso: CI Windows/Linux + build portable sobre el SHA final, corregir solo defectos demostrados y después revisar restricciones UNIQUE de las bases C# antiguas.
