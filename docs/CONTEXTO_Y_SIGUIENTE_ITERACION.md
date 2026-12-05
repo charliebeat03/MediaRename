@@ -329,3 +329,24 @@
 - SHA inicial `bd1c3fb310732a376c3a3b24f86004366a50efec`, CI `47562319312`: Linux detectó únicamente una diferencia de mayúsculas en la aserción del texto de error; 159 pruebas pasaron y una falló. No fue un fallo de producción.
 - Aserción corregida para comparar el texto normalizado. SHA actualizado `af658f40c2d45086a6bce1560443e27250b099fb`, CI `47562415053`: Linux aprobado; Windows continúa ejecutando la suite; build portable pendiente. No fusionar hasta que los tres trabajos pasen sobre este SHA exacto.
 - PR #28 sigue abierta. No se han tocado datos personales ni se ha publicado RC4.8.
+
+
+## Iteración completada: PR #29, recuperación conservadora de rutas inaccesibles
+- PR: https://github.com/charliebeat03/MediaRename/pull/29
+- Rama: `audit/recovery-inaccessible-paths-main-sync`, creada desde el `main` actualizado para evitar arrastrar commits/documentación desfasados de la PR #28.
+- Hallazgo: durante `recover_interrupted()`, una inspección de ruta que falla por permisos u otro `OSError` no equivale a una ruta ausente. Tratarla como ausente podía clasificar incorrectamente una operación ambigua como `failed`.
+- Cambio: `Organizer._path_presence()` devuelve presente, ausente o no verificable usando `os.lstat()`. Si origen o destino no se pueden verificar, la recuperación marca `needs_review`, registra el detalle y no modifica `media_files.current_path`. El clasificador de errores también considera ambigua una presencia desconocida.
+- Prueba nueva: `test_recovery_marks_inaccessible_final_path_for_manual_review`, inyecta `PermissionError` al consultar el destino y verifica estado de operación, bytes del origen, ausencia del destino, ruta/estado del medio e historial.
+- SHA exacto validado antes de fusionar: `105f464a1b4c10053f17fea8da246295c65467b8`.
+- CI ejecución `47565850027`: Windows, Ubuntu/Linux y build portable Windows x64 completados correctamente sobre ese mismo SHA.
+- PR #29 fusionada con squash en `da5ae97ba5c105f05e92b617cac8143449f77d49`.
+- PR #28 cerrada como supersedida; su corrección quedó reproducida sobre main y no se descartó ningún cambio.
+- No se tocó la base de datos personal ni archivos de usuario. No se calculan hashes ni se cambió el esquema SQLite.
+- RC4.8 sigue bloqueada; RC4.7 permanece como última versión oficial.
+
+## Siguiente iteración: ampliar matriz de estados ambiguos en recuperación
+1. Revisar y probar explícitamente los cuatro estados de presencia de origen/destino: ambos presentes, ambos ausentes, solo origen y solo destino; comprobar que solo los estados inequívocos se reconcilian automáticamente.
+2. Añadir escenarios de symlink colgante, directorio u objeto no regular en cada ruta, y verificar que no se siguen ni sobrescriben objetos ajenos.
+3. Revisar carreras de sustitución de ruta entre la inspección y la reconciliación. Documentar las limitaciones de las APIs de rutas de Python/Windows; no afirmar protección absoluta si no se usan primitivas atómicas por descriptor.
+4. En cada prueba verificar bytes, existencia/tipo de ambos objetos, estado de operación, `media_files.current_path` e historial; nunca borrar contenido ajeno.
+5. PR pequeña, CI Windows/Linux y build portable sobre el SHA exacto. Mantener RC4.8 bloqueada hasta cerrar la auditoría crítica.
