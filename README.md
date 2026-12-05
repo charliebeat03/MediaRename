@@ -1,4 +1,13 @@
-# MediaRename 1.0.0 RC4.5
+# MediaRename 1.0.0 RC4.7
+
+## Novedades de RC4.7
+
+- Refuerzo de la seguridad de identificación de novelas: `Chapter` se reconoce como marcador de capítulo.
+- Los calificadores de volumen, tomo, parte y libro no se interpretan por sí solos como capítulos o temporadas.
+- Se amplía la cobertura de regresión para alias confirmados y números de volumen.
+- Los casos ambiguos permanecen en revisión y no se mueven automáticamente.
+
+## Novedades anteriores de RC4.5
 
 Organizador de vídeos de **series y novelas** para Windows 10/11. Analiza los nombres de archivo, identifica episodios/capítulos, reutiliza bibliotecas existentes y aplica nombres consistentes. No reproduce ni inspecciona el contenido audiovisual.
 
