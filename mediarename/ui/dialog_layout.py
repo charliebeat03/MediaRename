@@ -17,9 +17,22 @@ def fit_dialog_to_screen(dialog, preferred_width, preferred_height,
         return
 
     available = screen.availableGeometry()
-    width = min(preferred_width, max(320, available.width() - margin * 2))
-    height = min(preferred_height, max(280, available.height() - margin * 2))
-    dialog.setMinimumSize(min(minimum_width, width), min(minimum_height, height))
+    # availableGeometry está expresada en píxeles lógicos de Qt. No imponer
+    # mínimos fijos de 320x280: con escalado DPI alto o pantallas pequeñas
+    # esos mínimos podían superar el área real y volver a cortar el diálogo.
+    available_width = max(1, int(available.width()))
+    available_height = max(1, int(available.height()))
+    safe_margin = max(0, int(margin))
+    horizontal_margin = min(safe_margin, max(0, (available_width - 1) // 2))
+    vertical_margin = min(safe_margin, max(0, (available_height - 1) // 2))
+    max_width = max(1, available_width - horizontal_margin * 2)
+    max_height = max(1, available_height - vertical_margin * 2)
+    width = min(max(1, int(preferred_width)), max_width)
+    height = min(max(1, int(preferred_height)), max_height)
+
+    min_width = min(max(1, int(minimum_width)), width)
+    min_height = min(max(1, int(minimum_height)), height)
+    dialog.setMinimumSize(min_width, min_height)
     dialog.resize(width, height)
 
     center = parent.frameGeometry().center() if parent is not None and parent.isVisible() else available.center()
