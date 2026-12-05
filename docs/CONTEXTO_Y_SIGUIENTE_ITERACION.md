@@ -272,3 +272,12 @@
 - SHA actual: `4f1a8ebb0c8132cb8ce87f7e9bda53e6c2c4dd30`.
 - CI ejecución `47533139932`: Linux aprobó; Windows sigue ejecutando la suite. Hay que validar también build portable sobre el mismo SHA antes de fusionar.
 - La rama se creó antes de fusionar PR #24 y toca archivos distintos; comprobar estado de mergeabilidad y SHA base actualizado antes de integrar.
+
+
+## Hallazgo posterior a integrar PR #23: prueba de copia concurrente no portable entre sistemas
+- La ejecución push `47532683918` sobre main SHA `6d8567aa600c83ccae5d046fa005e8db50ce6cc4` falló en Windows: `test_cross_volume_copy_preserves_source_changed_during_copy` esperaba modificar el archivo mientras el descriptor de copia seguía abierto.
+- Log exacto: Windows devolvió `WinError 32` (archivo en uso), por lo que el mensaje no coincidía con el texto específico de cambio detectado por la copia. El resultado fue 1 fallo, 149 pruebas correctas, 1 omitida y 1 excluida. Linux pasó.
+- Esto es una diferencia real del sharing mode de Windows, no un fallo de producción: en Windows la escritura concurrente queda bloqueada y el original mantiene los bytes A; en POSIX la escritura puede ocurrir y el código detecta el cambio, conservando los bytes B en origen. En ambos casos se exige limpiar el destino parcial.
+- PR #26: https://github.com/charliebeat03/MediaRename/pull/26
+- Rama: `test/windows-cross-volume-locking-behavior`; SHA `958cddaeaef3cce895e819c1cb853731d7ae2297`.
+- Cambio solo de prueba, sin cambios de producción. CI ejecución `47533380534` en cola; no fusionar hasta Windows/Linux y build portable aprobados sobre el SHA exacto.
