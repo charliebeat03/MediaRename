@@ -6,6 +6,7 @@ from pathlib import Path
 import os
 import re
 import shutil
+import stat
 
 
 class MoveCancelled(Exception):
@@ -120,10 +121,37 @@ class Organizer:
         return os.path.lexists(os.fspath(path))
 
     @staticmethod
+    def _has_unsafe_parent(path: Path) -> bool:
+        """Detecta symlinks, junctions y componentes padre que no sean directorios.
+
+        Se inspeccionan solo los componentes existentes. Ante un error de acceso
+        se falla de forma conservadora: no se escribe a través de una ruta que no
+        se pudo verificar.
+        """
+        absolute = Path(os.path.abspath(os.fspath(path))).parent
+        current = Path(absolute.anchor)
+        for part in absolute.parts[1:]:
+            current = current / part
+            try:
+                info = os.lstat(os.fspath(current))
+            except FileNotFoundError:
+                continue
+            except OSError:
+                return True
+            is_junction = getattr(current, 'is_junction', None)
+            if stat.S_ISLNK(info.st_mode) or (callable(is_junction) and is_junction()):
+                return True
+            if not stat.S_ISDIR(info.st_mode):
+                return True
+        return False
+
+    @staticmethod
     def _move_without_overwrite(source: Path, destination: Path, cancel_event=None, copy_progress_callback=None) -> None:
         """Mueve sin sobrescribir y conserva el original si cambia durante una copia."""
         if cancel_event is not None and cancel_event.is_set():
             raise MoveCancelled('Cancelado antes de iniciar el movimiento.')
+        if Organizer._has_unsafe_parent(source) or Organizer._has_unsafe_parent(destination):
+            raise OSError('La ruta contiene un directorio padre simbólico, junction o no verificable; se conserva el archivo.')
         if Organizer._path_exists(destination):
             raise FileExistsError('El destino ya existe; no se sobrescribió.')
         source_lstat = os.lstat(os.fspath(source))
@@ -365,9 +393,15 @@ class Organizer:
             if item.category == 'conflicto':
                 errors.append(f'{item.source}: {item.reason}')
                 continue
-            if not Path(item.source).is_file():
-                errors.append(f'{item.source}: el origen ya no existe.')
-            if Path(item.destination).exists():
+            source = Path(item.source)
+            destination = Path(item.destination)
+            if Organizer._has_unsafe_parent(source):
+                errors.append(f'{item.source}: la ruta de origen contiene un directorio padre simbólico o no verificable.')
+            elif not source.is_file() or source.is_symlink():
+                errors.append(f'{item.source}: el origen ya no existe o no es un archivo regular.')
+            if Organizer._has_unsafe_parent(destination):
+                errors.append(f'{item.destination}: la ruta de destino contiene un directorio padre simbólico o no verificable.')
+            elif Organizer._path_exists(destination):
                 errors.append(f'{item.destination}: el destino ya existe; no se sobrescribirá.')
         return errors
 
@@ -392,10 +426,14 @@ class Organizer:
             operation_id = self.database.begin_file_operation(item.media_id, str(source), str(destination))
             physical_move_completed = False
             try:
+                if Organizer._has_unsafe_parent(source) or Organizer._has_unsafe_parent(destination):
+                    raise OSError('La ruta contiene un directorio padre simbólico, junction o no verificable.')
                 if not source.is_file() or source.is_symlink():
                     raise FileNotFoundError('El archivo de origen ya no está disponible o es un enlace simbólico.')
                 destination.parent.mkdir(parents=True, exist_ok=True)
-                if destination.exists():
+                if Organizer._has_unsafe_parent(destination):
+                    raise OSError('El directorio de destino cambió o contiene un enlace simbólico.')
+                if Organizer._path_exists(destination):
                     raise FileExistsError('El destino apareció durante la operación; no se sobrescribió.')
                 def report_copy(done, total_bytes):
                     if copy_progress_callback is not None:
@@ -440,14 +478,18 @@ class Organizer:
             return False, 'Solo se pueden revertir movimientos originales completados.'
         source = Path(operation['destination_path'])
         destination = Path(operation['source_path'])
+        if Organizer._has_unsafe_parent(source) or Organizer._has_unsafe_parent(destination):
+            return False, 'La ruta contiene un directorio padre simbólico, junction o no verificable. No se modificó ningún archivo.'
         if not source.is_file() or source.is_symlink():
             return False, 'El archivo organizado no existe o no es un archivo regular.'
-        if destination.exists():
+        if Organizer._path_exists(destination):
             return False, 'La ruta original ya está ocupada. No se sobrescribirá.'
         operation_id_new = self.database.begin_reversal(operation)
         physical_move_completed = False
         try:
             destination.parent.mkdir(parents=True, exist_ok=True)
+            if Organizer._has_unsafe_parent(destination):
+                raise OSError('El directorio de restauración cambió o contiene un enlace simbólico.')
             self._move_without_overwrite(source, destination)
             physical_move_completed = True
             self.database.complete_reversal(operation_id_new, int(operation['media_file_id']), str(destination))
@@ -480,8 +522,13 @@ class Organizer:
             # Una ruta ocupada por un enlace simbólico, directorio u otro
             # objeto no regular no demuestra que el vídeo esté en ese lugar.
             # Se deriva a revisión sin seguir enlaces ni tocar sus destinos.
-            source_present = source.exists() or source.is_symlink()
-            destination_present = destination.exists() or destination.is_symlink()
+            if Organizer._has_unsafe_parent(source) or Organizer._has_unsafe_parent(destination):
+                detail = 'Una ruta contiene un directorio padre simbólico, junction o no verificable. Requiere revisión manual.'
+                self.database.reconcile_operation(operation['id'], 'needs_review', detail)
+                messages.append(f"#{operation['id']}: directorio padre inseguro; no se modificó ningún archivo.")
+                continue
+            source_present = Organizer._path_exists(source)
+            destination_present = Organizer._path_exists(destination)
             source_exists = source.is_file() and not source.is_symlink()
             destination_exists = destination.is_file() and not destination.is_symlink()
             unsafe_path = (

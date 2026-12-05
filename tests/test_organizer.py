@@ -858,3 +858,59 @@ def test_cross_volume_copy_refuses_dangling_destination_symlink(tmp_path, monkey
     assert source.read_bytes() == b'original'
     assert destination.is_symlink()
     assert not target.exists()
+
+
+def test_execute_refuses_symlinked_destination_parent(tmp_path):
+    import pytest
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+    library = tmp_path / 'library'
+    job, source = _scan(db, tmp_path, path.name, info, destination=library)
+    external = tmp_path / 'external'
+    external.mkdir()
+    sentinel = external / '03-Show T1.mkv'
+    sentinel.write_bytes(b'external-data')
+    link = library / 'Show'
+    try:
+        link.symlink_to(external, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip('El entorno no permite crear enlaces simbólicos de directorio.')
+
+    plan = Organizer(db).build_plan(job)
+    moved, errors = Organizer(db).execute(plan)
+    assert moved == 0 and errors
+    assert source.read_bytes() == b'video-fixture'
+    assert sentinel.read_bytes() == b'external-data'
+    assert not (external / 'Show T1' / '03-Show T1.mkv').exists()
+
+
+def test_reverse_refuses_symlinked_original_parent(tmp_path):
+    import pytest
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+    job, source = _scan(db, tmp_path, path.name, info)
+    organizer = Organizer(db)
+    moved, errors = organizer.execute(organizer.build_plan(job))
+    assert moved == 1 and not errors
+    original = db.list_file_operations()[0]
+    external = tmp_path / 'external-restore'
+    external.mkdir()
+    sentinel = external / path.name
+    sentinel.write_bytes(b'keep-external')
+    link = tmp_path / 'restore-alias'
+    try:
+        link.symlink_to(external, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip('El entorno no permite crear enlaces simbólicos de directorio.')
+    with db.connect() as conn:
+        conn.execute('UPDATE file_operations SET source_path=? WHERE id=?',
+                     (str(link / path.name), original['id']))
+
+    ok, message = organizer.reverse(original['id'])
+    assert not ok and 'directorio padre' in message
+    organized = Path(original['destination_path'])
+    assert organized.is_file() and organized.read_bytes() == b'video-fixture'
+    assert sentinel.read_bytes() == b'keep-external'
+    assert len(db.list_file_operations()) == 1
