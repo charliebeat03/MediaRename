@@ -1,32 +1,41 @@
 # MediaRename: contexto de desarrollo y siguiente iteración
 
 ## Estado actual
-- Versión en desarrollo: RC4.4.
-- Rama: `fix/rc4-4-pattern-learning-stress`.
-- Objetivo: reconocimiento flexible de nombres de episodios y aprendizaje manual persistente.
+- Versión en desarrollo: RC4.5.
+- Rama: \`feat/adaptive-filename-pattern-learning\`.
+- Objetivo completado en esta iteración: aprender patrones estructurales desconocidos a partir de correcciones manuales y reutilizarlos en series y novelas.
+- El aprendizaje se guarda en la tabla \`learned_rules\` de SQLite; no requiere borrar ni migrar destructivamente la base de datos existente.
 - Los archivos desconocidos o ambiguos deben permanecer intactos y nunca moverse automáticamente.
 
-## Patrones añadidos
-- `SUITS 04T7`: capítulo 4, temporada 7.
-- `SUITS 04S7`: capítulo 4, temporada 7.
-- `Banshee T3 006`: temporada 3, capítulo 6.
-- `Banshee S03 006`: temporada 3, capítulo 6.
-- `Banshee Temp 3 006`: temporada 3, capítulo 6.
-- `Banshee 3-005`: temporada 3, capítulo 5.
-- También se contemplan separadores punto/guion bajo y ceros a la izquierda.
+## Reconocimiento existente
+- \`SUITS 04T7\`: capítulo 4, temporada 7.
+- \`Banshee T3 006\`: temporada 3, capítulo 6.
+- \`Banshee 3-005\`: temporada 3, capítulo 5.
+- Variantes con S, Su, Session, Temp, Season, E, Episode, Cap y separadores.
+- Los títulos se comparan sin distinguir mayúsculas/minúsculas y se normalizan al guardar.
 
-## Validación obligatoria
-- Casos unitarios para cada patrón.
-- Prueba de estrés de 1 200 archivos sintéticos, identificación, base de datos, planificación y movimiento.
-- Prueba de aprendizaje: guardar una corrección, volver a escanear sin modificar el archivo, recuperar la identificación confirmada y organizarla sin volver a revisión.
-- CI en Windows y Linux, incluida compilación portable para Windows.
+## Aprendizaje adaptativo RC4.5
+1. Al confirmar un archivo en revisión, se analiza su nombre original.
+2. Se eliminan los tokens del título y se crea una huella de los marcadores, separadores y posiciones numéricas.
+3. Se almacena qué posición representa el capítulo y cuál la temporada. En novelas se permite capítulo sin temporada.
+4. En análisis futuros, la huella solo se aplica si coincide exactamente y el título del archivo coincide con el título aprendido.
+5. Si existen reglas contradictorias, no se aplica ninguna y el archivo continúa en revisión.
+6. El organizador acepta el patrón aprendido para ambos tipos de colección, siempre con temporada/capítulo válidos y sin revisión pendiente.
 
-## Siguiente trabajo después de RC4.4
-1. Revisar resultados de CI y corregir cualquier regresión.
-2. Ampliar generador de nombres con marcadores `Season/Temp/T/S`, `Episode/E/Ep/Cap`, separadores y orden variable.
-3. Simular nombres ambiguos para comprobar que el reconocedor no confunda números del título con temporada/capítulo.
-4. Ejecutar pruebas de persistencia sobre una base SQLite preexistente para asegurar que el aprendizaje anterior se conserva.
-5. Verificar que las carpetas y archivos generados mantienen el formato canónico y que no hay sobrescrituras.
+## Validación RC4.5
+- Pruebas nuevas: patrón desconocido de serie, patrón de novela sin temporada, coincidencia exacta, título incorrecto y conflicto de reglas.
+- CI Linux: 99 pruebas satisfactorias.
+- CI Windows: 98 pruebas satisfactorias y una prueba de estrés grande excluida de Windows por diseño.
+- Compilación portable Windows x64 requerida antes de publicar el ZIP.
+- No se ha probado con vídeos reales del usuario; las simulaciones usan archivos sintéticos vacíos para verificar nombres, persistencia y movimientos.
+
+## Próximos trabajos
+1. Ejecutar una matriz más amplia de patrones desconocidos con números extra (año, volumen, parte, disco) y validar que el patrón aprendido no confunda esos números con temporada/capítulo.
+2. Probar el aprendizaje con una copia de una base SQLite anterior a RC4.5 y confirmar que conserva alias, historial, revisiones y correcciones.
+3. Añadir una vista de patrones aprendidos: mostrar ejemplo, significado de cada número, tipo de colección y permitir desactivar una regla incorrecta sin borrar el resto del aprendizaje.
+4. Ampliar pruebas de novelas con capítulos por volumen, parte, tomo, libro y temporadas/etapas opcionales.
+5. Reforzar la recuperación de conflictos: duplicados, capítulos repetidos, mismo título con tipo distinto y carpetas con nombres diferentes.
+6. Publicar una nueva versión solo después de CI Windows/Linux y compilación portable correctos.
 
 ## Regla de seguridad
-Un patrón no explícito solo se acepta automáticamente cuando el par numérico está al final, la temporada tiene 1-2 dígitos sin cero inicial y existe un título delante. Los casos que no cumplan las condiciones continúan en revisión.
+Los patrones aprendidos se aplican únicamente con coincidencia estructural exacta y título coincidente. No se permite aprendizaje aproximado para mover archivos. Si la estructura es ambigua, el archivo permanece en su ubicación original y pasa a revisión.
