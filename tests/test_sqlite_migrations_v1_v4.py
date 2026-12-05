@@ -305,19 +305,27 @@ def test_v1_to_v4_snapshots_upgrade_to_v6_without_losing_user_data(
         else:
             assert conn.execute("SELECT COUNT(*) FROM scan_job_warnings").fetchone()[0] == 0
 
-        assert conn.execute("SELECT alias FROM aliases WHERE collection_id=1").fetchone()[0] == "SH"
-        assert conn.execute(
-            "SELECT rule_value FROM learned_rules WHERE collection_id=1"
-        ).fetchone()[0] == '{"title":"Serie Histórica"}'
-        assert conn.execute(
-            "SELECT title_candidate FROM identification_results WHERE media_file_id=1"
-        ).fetchone()[0] == "Serie Histórica"
-        assert conn.execute(
-            "SELECT expected_total FROM expected_episodes WHERE collection_id=1"
-        ).fetchone()[0] == 10
-        assert conn.execute(
-            "SELECT episode_number FROM missing_episodes WHERE collection_id=1"
-        ).fetchone()[0] == 8
+        if legacy_version >= 3:
+            assert conn.execute("SELECT alias FROM aliases WHERE collection_id=1").fetchone()[0] == "SH"
+            assert conn.execute(
+                "SELECT rule_value FROM learned_rules WHERE collection_id=1"
+            ).fetchone()[0] == '{"title":"Serie Histórica"}'
+            assert conn.execute(
+                "SELECT title_candidate FROM identification_results WHERE media_file_id=1"
+            ).fetchone()[0] == "Serie Histórica"
+            assert conn.execute(
+                "SELECT expected_total FROM expected_episodes WHERE collection_id=1"
+            ).fetchone()[0] == 10
+            assert conn.execute(
+                "SELECT episode_number FROM missing_episodes WHERE collection_id=1"
+            ).fetchone()[0] == 8
+        else:
+            # Estos registros aún no existían en los snapshots v1/v2.
+            assert conn.execute("SELECT COUNT(*) FROM aliases").fetchone()[0] == 0
+            assert conn.execute("SELECT COUNT(*) FROM learned_rules").fetchone()[0] == 0
+            assert conn.execute("SELECT COUNT(*) FROM identification_results").fetchone()[0] == 0
+            assert conn.execute("SELECT COUNT(*) FROM expected_episodes").fetchone()[0] == 0
+            assert conn.execute("SELECT COUNT(*) FROM missing_episodes").fetchone()[0] == 0
 
         context_signature = conn.execute(
             "SELECT context_signature FROM media_files WHERE id=1"
