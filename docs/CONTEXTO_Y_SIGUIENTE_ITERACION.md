@@ -505,3 +505,23 @@
 2. Comprobar transacciones/atomicidad cuando una migración falla a mitad, dado que `sqlite3.executescript()` tiene semántica de commit propia. Diseñar una prueba aislada antes de modificar el mecanismo.
 3. Comprobar que un esquema con versión futura se rechaza antes de cualquier cambio, ya cubierto por esta iteración.
 4. Verificar tablas, índices, restricciones, foreign keys, secuencias e idempotencia tras segunda apertura; no duplicar pruebas que ya lo demuestren.
+
+
+## Iteración completada: PR #35, rechazo de esquemas SQLite futuros
+- PR: https://github.com/charliebeat03/MediaRename/pull/35
+- Rama: `audit/reject-newer-database-schema`.
+- SHA validado: `d2c59e6261016809488e3a235796abec37219903`.
+- CI ejecución `47573829959`: Windows, Ubuntu/Linux y build portable Windows x64 completados correctamente sobre el mismo SHA.
+- PR #35 fusionada con squash en `7882e768c95acd0ade2d1a2f3032c979047528f2`.
+- `Database.initialize()` rechaza antes de activar WAL o migrar cualquier base con `PRAGMA user_version` superior a `SCHEMA_VERSION`, mediante `UnsupportedDatabaseVersionError`.
+- Pruebas sintéticas verifican que versión, fila centinela, journal mode e integridad permanecen intactos, y que una base nueva sigue inicializando correctamente.
+- No se accedió a bases personales ni a archivos multimedia. RC4.7 continúa siendo la última versión oficial.
+
+## Iteración en curso: recuperación de migración SQLite v5→v6 parcialmente aplicada
+- Rama: `audit/partial-sqlite-migration-recovery`.
+- Revisión de la cadena v1-v6: los scripts de migración v5→v6 crean tres índices con `CREATE INDEX IF NOT EXISTS` y actualizan `user_version` a 6 al final. La prueba de migración existente cubría v5→v6 con los tres índices ausentes, pero no el estado mixto donde uno ya existe y otros faltan.
+- Se añadió `tests/test_partial_sqlite_migration_recovery.py`: prepara una base sintética con datos de configuración, colección/alias, medio, operación e historial; simula el estado parcial dejando el índice de estado y quitando los otros dos, con `user_version=5`; reabre con la aplicación y verifica que completa los índices faltantes, conserva filas y rutas, pasa `integrity_check` y `foreign_key_check`, y no duplica registros tras una segunda apertura.
+- No se modificó código de producción: la lógica actual parece diseñada para reanudar esta migración mediante `IF NOT EXISTS`; la nueva prueba debe confirmar ese comportamiento en CI.
+- Commit inicial de prueba: `3e17204e847d3832a3d24477e257b446c9d8fc5f`.
+- Pendiente: validar test y CI Windows/Linux + build portable en el SHA final. No fusionar antes de que los tres trabajos pasen sobre el mismo SHA.
+- Próximo trabajo tras esta prueba: revisar la fidelidad de los snapshots v1-v4, especialmente que los fixtures de cada versión no incluyan anticipadamente tablas de migraciones posteriores; después ampliar solo los casos históricos que falten. Mantener RC4.8 bloqueada.
