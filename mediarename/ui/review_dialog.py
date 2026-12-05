@@ -4,8 +4,10 @@ from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialog, QFormLayout,
     QGroupBox, QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
-    QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QPushButton, QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem,
+    QVBoxLayout, QWidget, QFrame,
 )
+from mediarename.ui.dialog_layout import fit_dialog_to_screen
 
 
 class ReviewDialog(QDialog):
@@ -16,13 +18,22 @@ class ReviewDialog(QDialog):
         self.database = database
         self.rows = []
         self.setWindowTitle("MediaRename Revisar | Correcciones pendientes")
-        self.resize(1080, 700)
-        self.setMinimumSize(760, 560)
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setSpacing(8)
+        scroll = QScrollArea(self)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        content = QWidget()
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(2, 2, 8, 2)
+        content_layout.setSpacing(10)
+
         heading = QLabel("MediaRename Revisar")
         heading.setObjectName("title")
-        layout.addWidget(heading)
+        content_layout.addWidget(heading)
         intro = QLabel(
             "Aquí aparecen únicamente los vídeos cuya identificación necesita ayuda. "
             "Selecciona una fila, comprueba los datos y guarda la corrección. "
@@ -30,7 +41,7 @@ class ReviewDialog(QDialog):
         )
         intro.setWordWrap(True)
         intro.setObjectName("hint")
-        layout.addWidget(intro)
+        content_layout.addWidget(intro)
 
         self.table = QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels(
@@ -47,7 +58,9 @@ class ReviewDialog(QDialog):
         self.table.setAlternatingRowColors(True)
         self.table.verticalHeader().setVisible(False)
         self.table.itemSelectionChanged.connect(self._load_selected)
-        layout.addWidget(self.table, 1)
+        self.table.setMinimumHeight(130)
+        self.table.setMaximumHeight(250)
+        content_layout.addWidget(self.table)
 
         group = QGroupBox("Corrige la identificación seleccionada")
         form = QFormLayout(group)
@@ -85,7 +98,7 @@ class ReviewDialog(QDialog):
         form.addRow("Temporada:", season_row)
         form.addRow("Número de episodio o capítulo:", self.episode_spin)
         form.addRow("Alias para aprender (opcional):", self.alias_edit)
-        layout.addWidget(group)
+        content_layout.addWidget(group)
 
         help_text = QLabel(
             "Ejemplo: para «Banshee 3x09.mkv», escribe Banshee, elige Serie, "
@@ -98,7 +111,11 @@ class ReviewDialog(QDialog):
         )
         help_text.setWordWrap(True)
         help_text.setObjectName("hint")
-        layout.addWidget(help_text)
+        content_layout.addWidget(help_text)
+        content_layout.addStretch(1)
+
+        scroll.setWidget(content)
+        layout.addWidget(scroll, 1)
 
         buttons = QHBoxLayout()
         self.confirm_button = QPushButton("Guardar corrección y aprender")
@@ -116,6 +133,8 @@ class ReviewDialog(QDialog):
         buttons.addWidget(refresh)
         buttons.addWidget(close)
         layout.addLayout(buttons)
+
+        fit_dialog_to_screen(self, 1080, 700, minimum_width=520, minimum_height=400)
         self.reload()
 
     def _sync_type(self):
