@@ -1404,3 +1404,60 @@ def test_recovery_rechecks_nonregular_objects_created_after_presence_snapshot(tm
             assert media['current_path'] == str(source)
             assert media['status'] == 'scanned'
             assert 'recovery_needs_review' in events
+
+
+def test_interrupted_reversal_state_matrix_preserves_media_state_and_history(tmp_path):
+    scenarios = (
+        ('source_only', 'failed', 'organized'),
+        ('destination_only', 'completed', 'restored'),
+        ('both', 'needs_review', 'organized'),
+        ('neither', 'needs_review', 'organized'),
+    )
+    for scenario, expected_operation_status, expected_media_status in scenarios:
+        case = tmp_path / scenario
+        case.mkdir()
+        db = Database(case / 'db.sqlite')
+        info = Identification(str(case / 'input.mp4'), 'Show', 1, 1, 'series', 'S01E01', 99, 'confirmed')
+        job, original_path = _scan(db, case, 'input.mp4', info)
+        organizer = Organizer(db)
+        moved, errors = organizer.execute(organizer.build_plan(job))
+        assert moved == 1 and not errors
+        original_operation = db.list_file_operations()[0]
+        organized_path = Path(original_operation['destination_path'])
+        reversal_id = db.begin_reversal(original_operation)
+
+        if scenario == 'destination_only':
+            organized_path.replace(original_path)
+        elif scenario == 'both':
+            original_path.write_bytes(b'unrelated-original-path')
+        elif scenario == 'neither':
+            organized_path.unlink()
+
+        messages = organizer.recover_interrupted()
+        reversal = db.get_file_operation(reversal_id)
+        assert reversal['status'] == expected_operation_status
+        assert messages
+        if scenario in {'source_only', 'both'}:
+            assert organized_path.is_file() and organized_path.read_bytes() == b'video-fixture'
+        else:
+            assert not organized_path.exists()
+        if scenario == 'destination_only':
+            assert original_path.is_file() and original_path.read_bytes() == b'video-fixture'
+        elif scenario == 'both':
+            assert original_path.is_file() and original_path.read_bytes() == b'unrelated-original-path'
+        else:
+            assert not original_path.exists()
+
+        with db.connect() as conn:
+            media = conn.execute(
+                'SELECT current_path,status FROM media_files WHERE id=1'
+            ).fetchone()
+            events = [row['event_type'] for row in conn.execute(
+                'SELECT event_type FROM operation_history WHERE operation_id=? ORDER BY id',
+                (reversal_id,),
+            ).fetchall()]
+        assert media['status'] == expected_media_status
+        assert media['current_path'] == (
+            str(original_path) if scenario == 'destination_only' else str(organized_path)
+        )
+        assert f"recovery_{expected_operation_status}" in events
