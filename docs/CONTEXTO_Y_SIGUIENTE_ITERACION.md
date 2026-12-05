@@ -281,3 +281,15 @@
 - PR #26: https://github.com/charliebeat03/MediaRename/pull/26
 - Rama: `test/windows-cross-volume-locking-behavior`; SHA `958cddaeaef3cce895e819c1cb853731d7ae2297`.
 - Cambio solo de prueba, sin cambios de producción. CI ejecución `47533380534` en cola; no fusionar hasta Windows/Linux y build portable aprobados sobre el SHA exacto.
+
+
+## Iteración completada: PR #25, ajuste de geometría en pantallas pequeñas
+- PR: https://github.com/charliebeat03/MediaRename/pull/25
+- Rama: `fix/tiny-screen-dialog-sizing`.
+- Hallazgo: el helper imponía límites absolutos de 320x280 px incluso cuando el área lógica disponible era menor. Con escalado DPI elevado o una pantalla pequeña, el diálogo podía volver a exceder el monitor.
+- Cambio: el cálculo usa `QScreen.availableGeometry()` en píxeles lógicos, adapta los márgenes y limita dimensiones y mínimos al área real.
+- Pruebas nuevas: geometrías 240x180 y 24x16; verifican tamaño, mínimos y posición dentro del área. Se mantienen pruebas de ReviewDialog y PreferencesDialog con scroll.
+- SHA validado: `4f1a8ebb0c8132cb8ce87f7e9bda53e6c2c4dd30`.
+- CI ejecución `47533139932`: Windows, Ubuntu/Linux y build portable Windows x64 completados correctamente sobre ese SHA.
+- PR #25 fusionada con squash en `488d6642bcaca402f4ee6665d301375f93ae4cf4`.
+- Alcance: pruebas de geometría sintética y Qt offscreen. No se afirma prueba física con monitores de distintas densidades DPI; eso sigue requiriendo validación manual en hardware.
