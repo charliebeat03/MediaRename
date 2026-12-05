@@ -319,3 +319,13 @@
 5. Abrir PR pequeña y exigir Windows, Linux y build portable sobre el SHA exacto antes de integrar.
 6. Tras cerrar esta auditoría, revisar manualmente la experiencia de diálogos en hardware si se dispone de un monitor de baja resolución/DPI; las pruebas offscreen no sustituyen esa comprobación.
 7. RC4.8 sigue bloqueada hasta cerrar hallazgos críticos y validar el ZIP portable generado desde el SHA final integrado.
+
+
+## Iteración en curso: PR #28, rutas inaccesibles durante recuperación
+- PR: https://github.com/charliebeat03/MediaRename/pull/28
+- Hallazgo: `os.path.lexists()` puede devolver False cuando no logra inspeccionar una ruta por un error de acceso. La recuperación podía confundir una ruta no verificable con una ruta ausente y marcar `failed`, aunque el estado real fuese desconocido.
+- Cambio propuesto: helper triestado `_path_presence()` distingue presente, ausente y no verificable. `recover_interrupted()` y el clasificador de errores envían los estados no verificables a `needs_review`; no actualizan `media_files.current_path` ni mueven/borran archivos.
+- Prueba: inyecta `PermissionError` al inspeccionar el destino y comprueba estado `needs_review`, bytes originales, ausencia de destino, ruta/estado de SQLite e historial.
+- SHA inicial `bd1c3fb310732a376c3a3b24f86004366a50efec`, CI `47562319312`: Linux detectó únicamente una diferencia de mayúsculas en la aserción del texto de error; 159 pruebas pasaron y una falló. No fue un fallo de producción.
+- Aserción corregida para comparar el texto normalizado. SHA actualizado `af658f40c2d45086a6bce1560443e27250b099fb`, CI `47562415053`: Linux aprobado; Windows continúa ejecutando la suite; build portable pendiente. No fusionar hasta que los tres trabajos pasen sobre este SHA exacto.
+- PR #28 sigue abierta. No se han tocado datos personales ni se ha publicado RC4.8.
