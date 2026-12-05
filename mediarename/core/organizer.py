@@ -566,9 +566,29 @@ class Organizer:
                 self.database.reconcile_operation(operation['id'], 'failed', detail)
                 messages.append(f"#{operation['id']}: operación no ejecutada; origen conservado.")
             elif not source_exists and destination_exists:
-                detail = 'Recuperación: el origen no existe y el destino sí; se verificó y sincronizó el registro.'
-                self.database.reconcile_operation(operation['id'], 'completed', detail, str(destination))
-                messages.append(f"#{operation['id']}: movimiento detectado y registro sincronizado.")
+                expected_size = operation.get('expected_file_size')
+                try:
+                    destination_info = os.lstat(os.fspath(destination))
+                    reparse_flag = getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0)
+                    destination_is_regular = stat.S_ISREG(destination_info.st_mode)
+                    destination_is_reparse = bool(
+                        reparse_flag and getattr(destination_info, 'st_file_attributes', 0) & reparse_flag
+                    )
+                    destination_size = destination_info.st_size if destination_is_regular and not destination_is_reparse else None
+                except OSError:
+                    destination_size = None
+                if expected_size is None or destination_size is None or int(destination_size) != int(expected_size):
+                    detail = (
+                        'La ruta de destino contiene un archivo regular, pero su tamaño no coincide '
+                        'con el registrado en el escaneo o no se pudo verificar. No se puede atribuir '
+                        'con seguridad a esta operación; requiere revisión manual.'
+                    )
+                    self.database.reconcile_operation(operation['id'], 'needs_review', detail)
+                    messages.append(f"#{operation['id']}: el tamaño del destino no coincide; requiere revisión manual.")
+                else:
+                    detail = 'Recuperación: el origen no existe y el destino contiene un archivo regular cuyo tamaño coincide con el registrado; se sincronizó el registro.'
+                    self.database.reconcile_operation(operation['id'], 'completed', detail, str(destination))
+                    messages.append(f"#{operation['id']}: movimiento detectado y tamaño verificado; registro sincronizado.")
             elif source_exists and destination_exists:
                 detail = 'Ambas rutas existen; posible interrupción entre creación y retirada del origen. Requiere revisión manual.'
                 self.database.reconcile_operation(operation['id'], 'needs_review', detail)
