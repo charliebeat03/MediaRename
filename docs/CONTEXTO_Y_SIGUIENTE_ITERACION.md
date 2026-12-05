@@ -473,7 +473,9 @@
 - El empaquetado actual usa PyInstaller `--onedir`; no existe un archivo `.spec` versionado ni un directorio de configuración portable separado. El icono se integra como recurso del ejecutable. No se ha encontrado un recurso externo que requiera resolver rutas dentro de `_MEIPASS`.
 - Pruebas añadidas en `tests/test_app_data_persistence.py`: precedencia LOCALAPPDATA, fallback APPDATA, fallback de HOME, independencia frente a `sys.executable`/`sys._MEIPASS`, y arranque simulado sobre una base preexistente con preferencias, colección y alias conservados.
 - Primer commit de pruebas: `00eae38de4a6de2a45916e62c63443fc14fa65d9`.
-- Estado: PR aún no creada; ejecutar CI completa y corregir cualquier fallo antes de abrir/actualizar PR. No se ha leído ni modificado ninguna base de datos personal.
+- PR abierta: https://github.com/charliebeat03/MediaRename/pull/34. SHA inicial validado por GitHub: `3bef0b00247bd6505cc063ad090f717b5de554cd`.
+- CI ejecución `47573324634`: al actualizar esta nota, Ubuntu había llegado a la suite Linux y Windows instalaba dependencias; validación de metadatos y compilación de módulos ya habían pasado en Ubuntu. Suites completas y empaquetado portable aún pendientes. No fusionar hasta los tres trabajos en el SHA exacto.
+- No se ha leído ni modificado ninguna base de datos personal.
 - Alcance de la validación: pruebas automatizadas con SQLite y rutas temporales; no equivale a ejecutar el ZIP en un Windows físico ni a validar permisos reales de carpetas protegidas.
 - Siguiente: completar las pruebas, revisar si el flujo de logging/creación de directorios falla de forma segura ante permisos denegados, crear PR desde esta rama y exigir CI Windows/Linux + build portable sobre el SHA exacto.
 
