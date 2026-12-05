@@ -61,7 +61,7 @@
 - Prueba sintética que reproduce el cierre después del movimiento físico de vuelta y antes de sincronizar SQLite.
 - CI Windows/Ubuntu y compilación portable Windows x64 aprobados en el commit validado `4fe06c26fe175470793c4901e5a1c5cd7a9b6481`.
 
-## PR #14: recuperación segura ante enlaces simbólicos
+## PR #15: recuperación segura ante enlaces simbólicos
 - Rama: `fix/recovery-symlink-safety`; abierta, CI pendiente.
 - Hallazgo: `recover_interrupted` usaba `Path.is_file()`, que sigue enlaces simbólicos. Una ruta que apunta a un archivo externo podía confundirse con el archivo administrado.
 - Corrección: los enlaces simbólicos, directorios y objetos no regulares se consideran ambiguos y se envían a `needs_review`; la recuperación no sigue ni modifica el destino del enlace.
@@ -69,7 +69,7 @@
 - No se modifica la política de movimiento normal ni se publica una versión nueva.
 
 ## Próximos trabajos
-1. Validar PR #14 en Windows/Linux y empaquetado portable; corregir diferencias de permisos de enlaces simbólicos sin debilitar la seguridad.
+1. Validar PR #15 en Windows/Linux y empaquetado portable; corregir diferencias de permisos de enlaces simbólicos sin debilitar la seguridad.
 2. Añadir pruebas de colecciones homónimas en historial, revisiones, alias, destinos y reporte de capítulos faltantes.
 3. Completar auditoría de movimientos: colisiones concurrentes, interrupciones durante copia, restauración, permisos y recuperación.
 4. Ampliar pruebas de migración desde esquemas anteriores a v5 si existe una ruta de migración reproducible.
