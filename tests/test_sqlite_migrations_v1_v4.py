@@ -166,11 +166,6 @@ def _create_snapshot(path, version):
     # La DDL histórica v1 ya incluía estas tablas; la migración v3
     # las crea con IF NOT EXISTS para bases C# antiguas que carecían de ellas.
     conn.executescript(_V3_SCHEMA)
-    if version >= 4:
-        conn.execute(
-            "ALTER TABLE media_files ADD COLUMN context_signature TEXT NOT NULL DEFAULT ''"
-        )
-
     conn.execute(
         "INSERT INTO app_settings(setting_key, setting_value) VALUES(?, ?)",
         ("last_input_directory", "D:/Series/Entrada"),
