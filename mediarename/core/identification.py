@@ -9,7 +9,7 @@ PATTERNS = [
     ('SxxExx', re.compile(r'(?i)(?<![A-Z0-9])S(?P<season>\d{1,2})\s*E(?P<episode>\d{1,4})(?!\d)'), 98, 'series'),
     ('TxxExx', re.compile(r'(?i)(?<![A-Z0-9])T(?P<season>\d{1,2})\s*E(?P<episode>\d{1,4})(?!\d)'), 98, 'series'),
     ('NxN', re.compile(r'(?<!\d)(?P<season>\d{1,2})\s*[xX]\s*(?P<episode>\d{1,4})(?!\d)'), 96, 'series'),
-    ('season_episode', re.compile(r'(?i)\b(?:temporada|season)\s*(?P<season>\d{1,2})\D{0,12}(?:cap[ií]tulo|cap|episodio|episode|ep)\s*(?P<episode>\d{1,4})\b'), 97, 'series'),
+    ('season_episode', re.compile(r'(?i)\b(?:temporada|season)\s*(?P<season>\d{1,2})\D{0,12}(?:cap[ií]tulo|cap|chapter|episodio|episode|ep)\s*(?P<episode>\d{1,4})\b'), 97, 'series'),
     ('chapter_season_suffix', re.compile(r'(?i)\b(?:cap[ií]tulo|cap)\s*[-_. ]?0*(?P<episode>\d{1,4})\s*(?:[-_. ]{1,3})?(?:T|temporada|season)\s*0*(?P<season>\d{1,2})\b'), 97, 'series'),
     ('season_chapter_prefix', re.compile(r'(?i)(?<![A-Z0-9])T(?P<season>\d{1,2})\s*(?:cap[ií]tulo|cap)\s*[-_. ]?0*(?P<episode>\d{1,4})\b'), 97, 'series'),
     ('chapter', re.compile(r'(?i)\b(?:cap[ií]tulo|cap|chapter)\s*[-_. ]?0*(?P<episode>\d{1,4})\b'), 90, 'unknown'),
