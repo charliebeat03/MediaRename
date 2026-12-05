@@ -227,3 +227,13 @@
 4. Revisar las pruebas existentes de bloqueo de archivo y añadir casos de reversión, si falta cobertura.
 5. Si la auditoría descubre un fallo real, corregirlo con pruebas de regresión; si el comportamiento actual ya es seguro, registrar la evidencia y no introducir cambios innecesarios.
 6. PR pequeña, CI Windows/Linux y build portable sobre SHA exacto. Después revisar diálogos en resoluciones bajas y escalas DPI altas. Mantener RC4.8 bloqueada.
+
+
+## Seguimiento de PR #24: auditoría de permisos y archivos bloqueados
+- PR: https://github.com/charliebeat03/MediaRename/pull/24
+- Rama: `audit/windows-permission-failure-safety`.
+- Añadidas cinco pruebas de regresión sin cambios de producción: denegación al crear carpeta de destino, leer el original, crear el destino, retirar el original tras copia entre volúmenes y retirar el archivo organizado durante reversión.
+- Las pruebas verifican que los bytes originales se conservan, que solo se elimina una copia creada por la operación cuando el original sigue intacto, y que los estados finales sean `failed` o `needs_review` según la ambigüedad de las rutas.
+- SHA de la rama: `81ae57983486ca1934763054866ed6e4e4d77ddd`.
+- CI ejecución `47532839406`: en cola al registrar esta actualización. No fusionar hasta validar Windows, Linux y build portable Windows x64 sobre el SHA exacto.
+- Si todas las pruebas pasan, la conclusión será que estos fallos ya se manejan de forma conservadora; no se añadirá lógica de producción sin un fallo demostrado.
