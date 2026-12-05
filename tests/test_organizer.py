@@ -1206,6 +1206,8 @@ def test_reverse_permission_denied_removing_organized_file_keeps_both_copies_for
 
 
 def test_recovery_marks_inaccessible_final_path_for_manual_review(tmp_path, monkeypatch):
+    import os
+
     db = Database(tmp_path / 'db.sqlite')
     source = tmp_path / 'input.mp4'
     source.write_bytes(b'original-media')
