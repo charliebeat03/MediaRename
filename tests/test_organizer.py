@@ -1241,6 +1241,8 @@ def test_reverse_permission_denied_removing_organized_file_keeps_both_copies_for
     reversal = db.list_file_operations()[0]
     assert reversal['operation_type'] == 'move_back'
     assert reversal['status'] == 'needs_review'
+    history = db.get_operation_history(reversal['id'])
+    assert history[-1]['event_type'] == 'reversal_needs_review'
     with db.connect() as conn:
         media = conn.execute('SELECT current_path,status FROM media_files WHERE id=1').fetchone()
     assert media['current_path'] == str(organized)
@@ -1544,6 +1546,8 @@ def test_reverse_rejects_source_replacement_after_preflight_without_touching_ext
         reversal = db.list_file_operations()[0]
         assert reversal['operation_type'] == 'move_back'
         assert reversal['status'] == 'needs_review'
+        history = db.get_operation_history(reversal['id'])
+        assert history[-1]['event_type'] == 'reversal_needs_review'
         with db.connect() as conn:
             media = conn.execute('SELECT current_path,status FROM media_files WHERE id=1').fetchone()
         assert media['current_path'] == str(organized)
@@ -1601,6 +1605,8 @@ def test_reverse_refuses_destination_created_after_preflight_without_overwriting
         reversal = db.list_file_operations()[0]
         assert reversal['operation_type'] == 'move_back'
         assert reversal['status'] == 'needs_review'
+        history = db.get_operation_history(reversal['id'])
+        assert history[-1]['event_type'] == 'reversal_needs_review'
         with db.connect() as conn:
             media = conn.execute('SELECT current_path,status FROM media_files WHERE id=1').fetchone()
         assert media['current_path'] == str(organized)
