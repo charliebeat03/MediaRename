@@ -93,7 +93,7 @@
 - Hallazgo: `Path.exists()` y `is_file()` siguen componentes padre simbólicos. Aunque se protegía el archivo final, un directorio padre enlazado podía redirigir una organización o restauración fuera de la carpeta elegida.
 - Cambio en curso: helper conservador que inspecciona los componentes padre existentes con `os.lstat()`, rechaza symlinks, junctions y componentes que no sean directorios, y falla cerrado si no puede verificar permisos/estado. Se aplica a validación, ejecución, reversión y recuperación de operaciones interrumpidas. La ruta se vuelve a comprobar después de crear directorios.
 - Pruebas añadidas: la organización no escribe a través de un directorio de destino simbólico; la reversión no restaura a través de un directorio padre simbólico ni altera el archivo externo.
-- Estado: pendiente CI Windows/Linux y build portable sobre el SHA final. No fusionar hasta validar los tres trabajos.
+- Estado: cambios de endurecimiento añadidos después de la primera ejecución CI; esperar una nueva ejecución completa en el SHA actualizado. No fusionar hasta validar los tres trabajos.
 - Limitación conocida a evaluar: las comprobaciones de ruta reducen la exposición a symlinks/junctions, pero una carrera hostil que sustituya directorios exactamente entre comprobación y operación requeriría primitivas de filesystem por descriptor específicas de plataforma; no se afirmará protección absoluta frente a esa carrera.
 
 
@@ -140,7 +140,7 @@
 ## Iteración en curso: verificación de tamaño al recuperar movimientos interrumpidos
 - Rama: `audit/recovery-file-size-integrity`.
 - Hallazgo: `recover_interrupted()` consideraba completado cualquier movimiento con origen ausente y un archivo regular en destino. Si otro archivo ocupaba esa ruta después de la interrupción, el sistema podía atribuirlo erróneamente a la operación y actualizar `media_files.current_path`.
-- Cambio: `running_file_operations()` incluye el tamaño registrado de `media_files`; la recuperación solo marca como completado el caso destino-presente/origen-ausente si el tamaño coincide. Si no coincide o no se puede verificar, pasa a `needs_review` y no actualiza la ruta actual del medio.
-- Prueba añadida: se simula la desaparición del origen y la aparición de un archivo distinto, de tamaño diferente, en destino. Se comprueba que el archivo sustituto no se toca, que la operación queda en revisión y que SQLite conserva la ruta previa.
+- Cambio: `running_file_operations()` incluye el tamaño registrado de `media_files`; la recuperación solo marca como completado el caso destino-presente/origen-ausente si el tamaño coincide. Si no coincide o no se puede verificar, pasa a `needs_review` y no actualiza la ruta actual del medio. La comprobación final usa `os.lstat()` y exige archivo regular; también rechaza puntos de reanálisis de Windows para no seguir un symlink/junction sustituido en la última comprobación.
+- Prueba añadida: se simula la desaparición del origen y la aparición de un archivo distinto, de tamaño diferente, en destino. Se comprueba que el archivo sustituto no se toca, que la operación queda en revisión y que SQLite conserva la ruta previa. Otra prueba simula la sustitución de destino por un symlink del mismo tamaño justo antes de la comprobación final y verifica que el objetivo externo permanece intacto.
 - Limitación deliberada: el tamaño no demuestra identidad del contenido. No se calculan hashes porque el requisito del proyecto es no hacer hashing; un archivo sustituto del mismo tamaño no se puede distinguir de forma fiable tras una interrupción y seguirá siendo una limitación que debe explicarse.
 - Estado: pendiente CI Windows/Linux y build portable sobre el SHA final. No fusionar hasta validar los tres trabajos.
