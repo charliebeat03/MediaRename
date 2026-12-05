@@ -72,6 +72,6 @@
 
 ## PR #14: aislamiento de colecciones homónimas
 - Rama: `test/homonymous-collection-isolation`; pruebas adicionales en preparación.
-- Amplía la validación de series y novelas con el mismo título: alias compartidos ambiguos, confirmación manual, IDs de colección independientes y reportes de capítulos faltantes independientes.
+- Amplía la validación de series y novelas con el mismo título: alias compartidos ambiguos, confirmación manual, IDs de colección independientes, destinos físicos separados y reportes de capítulos faltantes independientes.
 - Las pruebas usan archivos sintéticos. No se ha cambiado la lógica de movimiento ni la base de datos de producción.
 - Próximo paso: CI Windows/Linux; si aparece un fallo real, corregirlo de forma conservadora. Después ampliar la matriz de colisiones y recuperación.
