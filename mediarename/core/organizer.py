@@ -194,8 +194,8 @@ class Organizer:
         series_patterns = {'SxxExx', 'TxxExx', 'NxN', 'season_episode',
                            'chapter_season_suffix', 'season_chapter_prefix', 'loose_season_chapter',
                            'canonical_series', 'episode_before_season',
-                           'season_then_unlabelled_episode', 'numeric_season_episode'}
-        novel_patterns = {'chapter', 'episode', 'E-number', 'canonical_novel'}
+                           'season_then_unlabelled_episode', 'numeric_season_episode', 'learned_pattern'}
+        novel_patterns = {'chapter', 'episode', 'E-number', 'canonical_novel', 'learned_pattern'}
         allowed_patterns = series_patterns if collection_type == 'series' else novel_patterns
         if row['matched_pattern'] not in allowed_patterns:
             return False

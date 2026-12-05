@@ -180,7 +180,23 @@ class OrganizeWorker(QThread):
                 # puede proponer el título para revisión, pero nunca inventa temporada
                 # ni capítulo ni autoriza movimientos.
                 suggestion = title_model.suggest(Path(v.full_path).name)
-                if suggestion and suggestion['score'] >= 0.55 and suggestion['margin'] >= 0.04:
+                # Una confirmación manual puede enseñar un patrón estructural nuevo.
+                # Solo se aplica si la huella coincide exactamente y el título
+                # queda confirmado por alias/modelo o por la carpeta de colección.
+                learned = title_model.identify_from_learned_pattern(Path(v.full_path).name, parent_name)
+                if learned and (item.status == 'review'
+                                or item.collection_type != learned['collection_type']
+                                or normalize_collection_name(item.title or '') != normalize_collection_name(learned['title'])
+                                or item.season != learned['season']
+                                or item.episode != learned['episode']):
+                    from dataclasses import replace
+                    item = replace(item, title=learned['title'],
+                        collection_type=learned['collection_type'],
+                        season=learned['season'], episode=learned['episode'],
+                        pattern=learned['pattern'], confidence=learned['confidence'],
+                        status='auto_candidate',
+                        reasons=item.reasons + ('Patrón de nombre aprendido de una confirmación manual anterior.',))
+                if not learned and suggestion and suggestion['score'] >= 0.55 and suggestion['margin'] >= 0.04:
                     model_disagrees = bool(item.title) and normalize_collection_name(item.title) != normalize_collection_name(suggestion['title'])
                     same_identity = bool(item.title) and not model_disagrees
                     can_supply = not item.title

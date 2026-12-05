@@ -1,6 +1,13 @@
-# MediaRename 1.0.0 RC4.4
+# MediaRename 1.0.0 RC4.5
 
 Organizador de vídeos de **series y novelas** para Windows 10/11. Analiza los nombres de archivo, identifica episodios/capítulos, reutiliza bibliotecas existentes y aplica nombres consistentes. No reproduce ni inspecciona el contenido audiovisual.
+
+## Novedades de RC4.5
+
+- Aprendizaje estructural: al confirmar manualmente un nombre desconocido, guarda la posición de los números y sus funciones (temporada/capítulo).
+- Reutiliza ese patrón en otros episodios y en otras colecciones cuando la estructura coincide exactamente, también para novelas.
+- Los patrones ambiguos o contradictorios no se aplican. Los casos dudosos siguen en revisión.
+- El aprendizaje se conserva en la base SQLite existente, sin borrar el historial ni requerir conexión o servicios externos.
 
 ## Novedades de RC4.4
 
@@ -24,7 +31,7 @@ Organizador de vídeos de **series y novelas** para Windows 10/11. Analiza los n
 2. En **Guardar en**, selecciona dónde quieres organizar la biblioteca. Si lo dejas vacío, se utiliza la carpeta de origen.
 3. Pulsa **Organizar mi biblioteca**.
 4. Revisa el resumen y abre **MediaRename Revisar** si hay nombres que necesitan confirmación.
-5. Confirma el título, tipo, temporada y episodio/capítulo. En el próximo análisis el modelo local podrá reutilizar esas correcciones.
+5. Confirma el título, tipo, temporada y episodio/capítulo. En el próximo análisis el modelo local podrá reutilizar el título y, además, aprender la estructura numérica del formato que acabas de confirmar, tanto en series como en novelas.
 
 ### Ejemplo
 
@@ -50,11 +57,11 @@ La plantilla de salida es configurable. Los nombres concretos dependen de los da
 
 ## Modelo local y aprendizaje continuo
 
-El componente `mediarename/core/title_model.py` utiliza similitud de texto sobre un catálogo compacto y ejemplos aprendidos. Cuando confirmas una identificación, la base de datos conserva la corrección y los alias. En futuros análisis, el modelo los utiliza como nuevos ejemplos.
+El componente `mediarename/core/title_model.py` utiliza similitud de texto sobre un catálogo compacto y ejemplos aprendidos. El módulo `mediarename/core/learned_patterns.py` guarda huellas estructurales de nombres confirmados, asociando las posiciones numéricas a temporada y capítulo. Cuando confirmas una identificación, la base de datos conserva la corrección y los alias. En futuros análisis, el modelo los utiliza como nuevos ejemplos.
 
 **Límites importantes:**
 - No es un modelo generativo ni consulta catálogos de Internet.
-- No conoce automáticamente todas las producciones del mundo. Aprende de las correcciones que se realicen en esta instalación.
+- No conoce automáticamente todos los formatos del mundo. Aprende una estructura cuando confirmas un ejemplo y la reutiliza si otro nombre coincide exactamente con esa estructura.
 - Sus sugerencias siempre pasan por revisión cuando no existe una identificación determinista suficientemente segura.
 - El modelo nunca eleva por sí solo un elemento a movimiento automático.
 - La base de datos y el aprendizaje permanecen en el PC, en `%LOCALAPPDATA%\\MediaRename\\mediarename.db`.

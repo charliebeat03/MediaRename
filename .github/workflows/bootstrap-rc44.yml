@@ -1,4 +1,4 @@
-name: MediaRename RC4.3 CI y empaquetado Windows
+name: MediaRename RC4.5 CI y empaquetado Windows
 on:
   workflow_dispatch:
   push:
@@ -6,6 +6,7 @@ on:
       - main
       - "work/**"
       - "fix/**"
+      - "feat/**"
     paths-ignore:
       - "*.md"
       - "docs/**"

@@ -8,6 +8,7 @@ import unicodedata
 from difflib import SequenceMatcher
 from pathlib import Path
 from mediarename.core.identification import extract_title_candidate
+from mediarename.core.learned_patterns import apply_pattern, decode_pattern
 
 _SEED = (
     ("Banshee", "series", ("banshee",)),
@@ -37,6 +38,7 @@ class OptionalTitleModel:
         self.enabled = True
         self.error = None
         self.examples: list[tuple[str, str, str]] = []
+        self.learned_patterns: list[dict] = []
         for title, kind, aliases in _SEED:
             for alias in (title, *aliases):
                 self._add(alias, title, kind)
@@ -75,6 +77,14 @@ class OptionalTitleModel:
                     """SELECT rule_value FROM learned_rules
                        WHERE rule_type='manual_confirmation' ORDER BY id"""
                 ).fetchall()
+                pattern_rows = db.execute(
+                    """SELECT rule_value FROM learned_rules
+                       WHERE rule_type='filename_pattern' ORDER BY id"""
+                ).fetchall()
+                for row in pattern_rows:
+                    pattern = decode_pattern(row["rule_value"])
+                    if pattern:
+                        self.learned_patterns.append(pattern)
                 for row in learned:
                     value = str(row["rule_value"] or "")
                     match = re.match(r"^(.*?)\s*=>\s*(.*?)\s*\[(series|novel)\]\s*$", value)
@@ -90,6 +100,10 @@ class OptionalTitleModel:
         # Comparte la extracción tolerante del identificador principal:
         # funciona con rutas Windows y marcadores antes o después del título.
         return _plain(extract_title_candidate(str(value)))
+
+    def identify_from_learned_pattern(self, filename: str, parent_name: str | None = None):
+        """Aplica una huella exacta; las novelas pueden validar el título por carpeta."""
+        return apply_pattern(filename, self.learned_patterns, parent_name=parent_name)
 
     @staticmethod
     def _similarity(left: str, right: str) -> float:
