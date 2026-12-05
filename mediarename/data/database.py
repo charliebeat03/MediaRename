@@ -201,7 +201,7 @@ class Database:
             groups.setdefault(key, set()).add(mapping)
         for item in records:
             p = item['pattern']
-            key = (p.get('signature'), p.get('number_count'))
+            key = (str(p.get('title', '')).casefold(), p.get('signature'), p.get('number_count'))
             item['conflict'] = len(groups.get(key, ())) > 1
         return records
 
