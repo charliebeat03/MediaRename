@@ -36,6 +36,13 @@ def _clean_title(raw: str) -> str:
     # nunca números que formen parte del título (por ejemplo, "1899").
     text = re.sub(r'(?i)^\s*0\d{1,3}\s*[-_. ]+\s*(?=[A-ZÁÉÍÓÚÜÑ])', '', raw)
     text = NOISE.sub(' ', text)
+    # Los calificadores explícitos de volumen no forman parte del título ni
+    # representan por sí solos un capítulo.
+    text = re.sub(
+        r'(?i)\b(?:vol(?:umen)?\.?|volume|tomo|parte|part|libro|book)\s*[-_. ]*0*\d{1,3}\b',
+        ' ',
+        text,
+    )
     text = re.sub(r'\[(?:\s*(?:1080p|720p|480p|x264|x265|hevc|web[- .]?dl)\s*)\]', ' ', text, flags=re.I)
     text = SEPARATORS.sub(' ', text)
     text = re.sub(r'^[\s\-–—]+|[\s\-–—]+$', '', text)
