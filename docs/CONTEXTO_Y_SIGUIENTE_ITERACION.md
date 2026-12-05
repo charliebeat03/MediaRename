@@ -404,3 +404,17 @@
 6. Agrupar escenarios relacionados en una PR sobre rama creada desde el `main` actualizado. Solo modificar producción si una prueba demuestra un defecto reproducible.
 7. Exigir CI Windows/Linux y build portable Windows x64 sobre el SHA exacto; actualizar este documento después de integrar.
 8. Después de esta tanda, realizar auditoría global de versiones, migraciones, configuración portable, conservación de datos, identificación de nombres y empaquetado. No publicar RC4.8 hasta cerrar los hallazgos críticos y verificar el ZIP final.
+
+
+## Iteración en curso: PR #32, límites de cancelación y sincronización SQLite
+- PR: https://github.com/charliebeat03/MediaRename/pull/32
+- Rama: `audit/cancellation-sync-boundary-matrix`.
+- SHA actual: `018815875912fe7051285a6d93892678dd65f578`.
+- Hallazgo reproducible: `Organizer.execute()` capturaba `MoveCancelled` como cancelación del usuario incluso si la excepción surgía después de completar el movimiento físico, por ejemplo desde `complete_file_operation()`. Eso podía dejar un archivo en destino con operación `cancelled`, estado que la recuperación automática no procesa.
+- Corrección: si el movimiento físico ya terminó, la excepción se maneja como sincronización pendiente (`running/sync_pending`); solo se marca `cancelled` si el movimiento físico todavía no se completó.
+- Cinco pruebas nuevas: excepción `MoveCancelled` al sincronizar tras organización; fallo secundario al escribir `sync_pending`; excepción `MoveCancelled` al sincronizar una reversión; cancelación después del último bloque copiado y antes de retirar el origen; excepción del callback de progreso durante copia con limpieza conservadora.
+- Se mantienen las pruebas de PR #18 para fallos ordinarios de sincronización y las pruebas existentes de cancelación antes/durante copia.
+- CI ejecución `47571836847`: Windows y Ubuntu/Linux iniciadas; Linux ejecutando suite y Windows instalando dependencias al registrar esta actualización. Build portable aún no visible. No fusionar hasta que los tres trabajos pasen sobre el SHA exacto.
+- No se cambia el esquema SQLite, no se calculan hashes de medios y no se accede a la base personal.
+- Próximo paso inmediato: revisar logs y corregir cualquier fallo de test; luego validar empaquetado portable, fusionar solo con CI completa y registrar el SHA de merge.
+- Tras PR #32: auditoría global por grupos de versiones y metadatos, migraciones SQLite históricas, configuración y persistencia portable, identificación de nombres/distractores, y paquete Windows x64. Cada hallazgo debe tener una prueba reproducible; no publicar RC4.8 hasta cerrar fallos críticos.
