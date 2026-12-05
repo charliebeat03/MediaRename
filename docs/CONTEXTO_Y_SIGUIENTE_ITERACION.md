@@ -50,9 +50,9 @@
 - Pruebas sintéticas inyectan fallos de `complete_file_operation` y `complete_reversal`, verifican que el archivo no se pierde y que la recuperación sincroniza `current_path` y los estados `organized`/`restored`.
 - PR #18 fusionada después de pasar Windows, Ubuntu y build portable. Las operaciones físicamente completadas quedan en `running` con evento `sync_pending` si falla el registro final, para que el arranque las reconcilie.
 
-## Siguiente trabajo después de PR #19
-1. Auditar symlinks en componentes padre de las rutas de origen/destino, permisos insuficientes y sustituciones concurrentes de directorios.
-2. Auditar la reversión: colisiones, symlinks colgantes, destinos creados concurrentemente, permisos, interrupciones y recuperación segura sin sobrescrituras.
+## Siguiente trabajo después de PR #20
+1. Auditar conflictos de reversión: destino original ocupado, symlink colgante, archivo/directorio no regular, permisos insuficientes, colisión concurrente y fallo entre movimiento físico y sincronización SQLite.
+2. Auditar recuperación de operaciones interrumpidas ante estados ambiguos: ambos archivos presentes, ambos ausentes, rutas no verificables y directorios sustituidos.
 3. Probar diálogos en resoluciones bajas y monitores con escala DPI alta; ajustar solo si las pruebas revelan desbordamientos.
 4. Revisar migraciones SQLite de esquemas v1-v4; la prueba existente cubre v5→v6 y no demuestra compatibilidad con todas las bases antiguas.
 5. Solo después de cerrar fallos críticos valorar RC4.8 y generar un ZIP portable nuevo, comprobar integridad y SHA-256. No cambiar ni borrar la base de datos del usuario.
@@ -95,3 +95,15 @@
 - Pruebas añadidas: la organización no escribe a través de un directorio de destino simbólico; la reversión no restaura a través de un directorio padre simbólico ni altera el archivo externo.
 - Estado: pendiente CI Windows/Linux y build portable sobre el SHA final. No fusionar hasta validar los tres trabajos.
 - Limitación conocida a evaluar: las comprobaciones de ruta reducen la exposición a symlinks/junctions, pero una carrera hostil que sustituya directorios exactamente entre comprobación y operación requeriría primitivas de filesystem por descriptor específicas de plataforma; no se afirmará protección absoluta frente a esa carrera.
+
+
+## Iteración completada: PR #20, protección de directorios padre
+- PR: https://github.com/charliebeat03/MediaRename/pull/20
+- Rama: `audit/parent-symlink-reversal-safety`.
+- Hallazgo: proteger solo el archivo final no evita que un componente padre simbólico redirija la operación fuera de la carpeta prevista.
+- Cambio: `Organizer._has_unsafe_parent()` inspecciona componentes padre existentes con `os.lstat()`, rechaza symlinks, junctions y componentes que no sean directorios; ante errores de verificación falla de forma conservadora. Se aplica a validación del plan, ejecución, reversión, movimiento físico y recuperación de operaciones interrumpidas. Se vuelve a comprobar el destino tras crear directorios.
+- Pruebas: organización bloqueada cuando el directorio padre del destino es un symlink; reversión bloqueada cuando el directorio padre de la ruta original es un symlink. Ambas verifican que el contenido externo permanece intacto.
+- PR #20 fusionada con squash en `e5dd1da5e2fc89ceab6d72b96f3c744eaf654020`.
+- SHA validado antes de fusionar: `e7ad60e95acb17cc0b8f01c95f3f8aff859f79cc`; ejecución CI `47528559516`: Windows, Ubuntu/Linux y build portable Windows x64 completados correctamente.
+- Limitación: las comprobaciones no eliminan por completo una carrera hostil de sustitución de directorios entre comprobación y operación; no se afirma protección absoluta frente a ella.
+- No se ha generado RC4.8. La última descarga sigue siendo RC4.7.
