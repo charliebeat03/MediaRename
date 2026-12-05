@@ -253,3 +253,22 @@
 - Pruebas sintéticas nuevas para geometrías 240x180 y 24x16; verifican dimensiones, mínimos y posición dentro del área. Las pruebas existentes de ReviewDialog y PreferencesDialog siguen comprobando las áreas desplazables.
 - No se afirma validación física en monitores reales ni de todos los controladores DPI.
 - SHA actual: `4f1a8ebb0c8132cb8ce87f7e9bda53e6c2c4dd30`. CI de esa rama iniciada; revisar la ejecución más reciente antes de fusionar.
+
+
+## Iteración completada: PR #24, permisos y archivos bloqueados
+- PR: https://github.com/charliebeat03/MediaRename/pull/24
+- Rama: `audit/windows-permission-failure-safety`.
+- Cinco pruebas nuevas verifican denegación al crear la carpeta de destino, leer el original, crear el archivo de destino, retirar el original tras una copia entre volúmenes y retirar el archivo organizado durante reversión.
+- Resultado: no se detectó fallo de producción en estos escenarios. Los originales permanecen intactos; cuando la copia entre volúmenes no puede finalizar porque no se puede retirar el original, se limpia solo la copia creada por la operación y se conserva el original; si la reversión deja ambas rutas presentes, pasa a `needs_review`.
+- Se corrigió una aserción de test que mantenía parcheado `Path.open` durante la lectura posterior. La suite final pasó.
+- SHA validado: `5cb0a1ac1ee6b11665bc0ee4659c09ddd5d7a477`.
+- CI ejecución `47532896162`: Windows, Ubuntu/Linux y build portable Windows x64 completados correctamente sobre el mismo SHA.
+- Artefacto CI temporal `MediaRename-Windows-x64`: 40,956,857 bytes; SHA-256 `549c8b1c6645441c0407fa35f1bddb1cc1539f1013e821be074ce617acd9cb94`. No es una publicación RC.
+- PR #24 fusionada con squash en `3a13e91ceb46fdc3d012f6d328c9c716b80ca6c6`.
+- No se necesitó modificar código de producción.
+
+## Seguimiento actualizado de PR #25: geometría de diálogos y DPI
+- PR: https://github.com/charliebeat03/MediaRename/pull/25
+- SHA actual: `4f1a8ebb0c8132cb8ce87f7e9bda53e6c2c4dd30`.
+- CI ejecución `47533139932`: Linux aprobó; Windows sigue ejecutando la suite. Hay que validar también build portable sobre el mismo SHA antes de fusionar.
+- La rama se creó antes de fusionar PR #24 y toca archivos distintos; comprobar estado de mergeabilidad y SHA base actualizado antes de integrar.
