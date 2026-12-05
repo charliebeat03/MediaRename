@@ -102,21 +102,10 @@ class OptionalTitleModel:
         return _plain(extract_title_candidate(str(value)))
 
     def identify_from_learned_pattern(self, filename: str, title: str | None = None):
-        """Recupera temporada/capítulo de un patrón confirmado previamente.
-
-        La huella debe coincidir exactamente y el título debe estar confirmado
-        por el modelo de alias o por la carpeta padre.
-        """
-        result = apply_pattern(filename, self.learned_patterns)
-        if not result:
-            return None
-        if title and _plain(title) == _plain(result["title"]):
-            return result
-        suggestion = self.suggest(filename)
-        if suggestion and _plain(suggestion["title"]) == _plain(result["title"]) \
-                and suggestion["score"] >= 0.72 and suggestion["margin"] >= 0.08:
-            return result
-        return None
+        """Aplica una huella exacta aprendida, verificando el título incluido."""
+        # apply_pattern comprueba que las palabras del título de entrenamiento
+        # aparecen en el archivo y que el resto del patrón coincide exactamente.
+        return apply_pattern(filename, self.learned_patterns)
 
     @staticmethod
     def _similarity(left: str, right: str) -> float:
