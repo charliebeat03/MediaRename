@@ -1501,6 +1501,13 @@ def test_reverse_rejects_source_replacement_after_preflight_without_touching_ext
     for replacement_kind in ('dangling_symlink', 'directory'):
         case = tmp_path / replacement_kind
         case.mkdir()
+        if replacement_kind == 'dangling_symlink':
+            probe = case / 'symlink-probe'
+            try:
+                probe.symlink_to(case / 'missing-probe-target')
+                probe.unlink()
+            except (OSError, NotImplementedError):
+                continue
         db = Database(case / 'db.sqlite')
         path = case / 'Show S01E03.mkv'
         info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
@@ -1548,6 +1555,13 @@ def test_reverse_refuses_destination_created_after_preflight_without_overwriting
     for replacement_kind in ('foreign_file', 'dangling_symlink', 'directory'):
         case = tmp_path / replacement_kind
         case.mkdir()
+        if replacement_kind == 'dangling_symlink':
+            probe = case / 'symlink-probe'
+            try:
+                probe.symlink_to(case / 'missing-probe-target')
+                probe.unlink()
+            except (OSError, NotImplementedError):
+                continue
         db = Database(case / 'db.sqlite')
         path = case / 'Show S01E03.mkv'
         info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
