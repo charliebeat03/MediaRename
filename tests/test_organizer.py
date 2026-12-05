@@ -792,25 +792,32 @@ def test_cross_volume_copy_preserves_source_changed_during_copy(tmp_path, monkey
     source.write_bytes(b'A' * 64)
     _force_cross_volume_stats(monkeypatch, source, destination)
     changed = False
+    mutation_result = None
 
     def mutate_after_first_chunk(done, total):
-        nonlocal changed
+        nonlocal changed, mutation_result
         if not changed:
             changed = True
             # Misma longitud: una simple comparación de tamaño no detectaría el cambio.
-            source.write_bytes(b'B' * 64)
+            try:
+                source.write_bytes(b'B' * 64)
+                mutation_result = 'changed'
+            except OSError:
+                # El sharing mode de Windows puede bloquear o permitir la
+                # escritura según el descriptor/FS concreto. Ambos resultados
+                # deben conservar el original y limpiar la copia parcial.
+                mutation_result = 'blocked'
+                raise
 
-    # En Windows el descriptor abierto bloquea la escritura concurrente y
-    # source.write_bytes() falla con WinError 32. En POSIX la escritura puede
-    # completarse y la validación de identidad/metadata detecta el cambio.
     with pytest.raises(OSError):
         Organizer._move_without_overwrite(source, destination, copy_progress_callback=mutate_after_first_chunk)
 
     assert source.is_file()
-    if os.name == 'nt':
-        assert source.read_bytes() == b'A' * 64
-    else:
+    assert mutation_result in {'changed', 'blocked'}
+    if mutation_result == 'changed':
         assert source.read_bytes() == b'B' * 64
+    else:
+        assert source.read_bytes() == b'A' * 64
     # El destino parcial de esta operación se limpia, sin tocar el original.
     assert not destination.exists()
 
