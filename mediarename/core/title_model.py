@@ -101,11 +101,9 @@ class OptionalTitleModel:
         # funciona con rutas Windows y marcadores antes o después del título.
         return _plain(extract_title_candidate(str(value)))
 
-    def identify_from_learned_pattern(self, filename: str, title: str | None = None):
-        """Aplica una huella exacta aprendida, verificando el título incluido."""
-        # apply_pattern comprueba que las palabras del título de entrenamiento
-        # aparecen en el archivo y que el resto del patrón coincide exactamente.
-        return apply_pattern(filename, self.learned_patterns)
+    def identify_from_learned_pattern(self, filename: str, parent_name: str | None = None):
+        """Aplica una huella exacta; las novelas pueden validar el título por carpeta."""
+        return apply_pattern(filename, self.learned_patterns, parent_name=parent_name)
 
     @staticmethod
     def _similarity(left: str, right: str) -> float:
