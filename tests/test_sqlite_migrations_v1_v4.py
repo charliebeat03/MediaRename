@@ -32,16 +32,18 @@ CREATE TABLE collections(
     id INTEGER PRIMARY KEY,
     title TEXT NOT NULL,
     normalized_title TEXT NOT NULL,
-    collection_type TEXT NOT NULL,
+    collection_type TEXT NOT NULL CHECK(collection_type IN ('series','novel','unknown')),
     destination_path TEXT,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(normalized_title, collection_type)
 );
 CREATE TABLE seasons(
     id INTEGER PRIMARY KEY,
     collection_id INTEGER NOT NULL REFERENCES collections(id),
-    season_number INTEGER NOT NULL,
+    season_number INTEGER NOT NULL CHECK(season_number >= 0),
     display_name TEXT,
-    destination_path TEXT
+    destination_path TEXT,
+    UNIQUE(collection_id, season_number)
 );
 CREATE TABLE media_files(
     id INTEGER PRIMARY KEY,
@@ -56,7 +58,9 @@ CREATE TABLE media_files(
     season_id INTEGER REFERENCES seasons(id),
     episode_number INTEGER,
     confidence REAL,
-    status TEXT NOT NULL DEFAULT 'pending'
+    status TEXT NOT NULL DEFAULT 'scanned',
+    context_signature TEXT NOT NULL DEFAULT '',
+    UNIQUE(current_path)
 );
 CREATE TABLE review_items(
     id INTEGER PRIMARY KEY,
@@ -159,8 +163,9 @@ def _create_snapshot(path, version):
             );
             CREATE INDEX ix_scan_jobs_started ON scan_jobs(started_at DESC);
         """)
-    if version >= 3:
-        conn.executescript(_V3_SCHEMA)
+    # La DDL histórica v1 ya incluía estas tablas; la migración v3
+    # las crea con IF NOT EXISTS para bases C# antiguas que carecían de ellas.
+    conn.executescript(_V3_SCHEMA)
     if version >= 4:
         conn.execute(
             "ALTER TABLE media_files ADD COLUMN context_signature TEXT NOT NULL DEFAULT ''"
@@ -305,27 +310,21 @@ def test_v1_to_v4_snapshots_upgrade_to_v6_without_losing_user_data(
         else:
             assert conn.execute("SELECT COUNT(*) FROM scan_job_warnings").fetchone()[0] == 0
 
-        if legacy_version >= 3:
-            assert conn.execute("SELECT alias FROM aliases WHERE collection_id=1").fetchone()[0] == "SH"
-            assert conn.execute(
-                "SELECT rule_value FROM learned_rules WHERE collection_id=1"
-            ).fetchone()[0] == '{"title":"Serie Histórica"}'
-            assert conn.execute(
-                "SELECT title_candidate FROM identification_results WHERE media_file_id=1"
-            ).fetchone()[0] == "Serie Histórica"
-            assert conn.execute(
-                "SELECT expected_total FROM expected_episodes WHERE collection_id=1"
-            ).fetchone()[0] == 10
-            assert conn.execute(
-                "SELECT episode_number FROM missing_episodes WHERE collection_id=1"
-            ).fetchone()[0] == 8
-        else:
-            # Estos registros aún no existían en los snapshots v1/v2.
-            assert conn.execute("SELECT COUNT(*) FROM aliases").fetchone()[0] == 0
-            assert conn.execute("SELECT COUNT(*) FROM learned_rules").fetchone()[0] == 0
-            assert conn.execute("SELECT COUNT(*) FROM identification_results").fetchone()[0] == 0
-            assert conn.execute("SELECT COUNT(*) FROM expected_episodes").fetchone()[0] == 0
-            assert conn.execute("SELECT COUNT(*) FROM missing_episodes").fetchone()[0] == 0
+        # Estas tablas ya forman parte de la DDL Python v1. La migración
+        # v3 las crea únicamente para completar bases C# antiguas.
+        assert conn.execute("SELECT alias FROM aliases WHERE collection_id=1").fetchone()[0] == "SH"
+        assert conn.execute(
+            "SELECT rule_value FROM learned_rules WHERE collection_id=1"
+        ).fetchone()[0] == '{"title":"Serie Histórica"}'
+        assert conn.execute(
+            "SELECT title_candidate FROM identification_results WHERE media_file_id=1"
+        ).fetchone()[0] == "Serie Histórica"
+        assert conn.execute(
+            "SELECT expected_total FROM expected_episodes WHERE collection_id=1"
+        ).fetchone()[0] == 10
+        assert conn.execute(
+            "SELECT episode_number FROM missing_episodes WHERE collection_id=1"
+        ).fetchone()[0] == 8
 
         context_signature = conn.execute(
             "SELECT context_signature FROM media_files WHERE id=1"
@@ -354,6 +353,5 @@ def test_v1_to_v4_snapshots_upgrade_to_v6_without_losing_user_data(
         assert conn.execute("SELECT COUNT(*) FROM collections").fetchone()[0] == 1
         assert conn.execute("SELECT COUNT(*) FROM media_files").fetchone()[0] == 1
         assert conn.execute("SELECT COUNT(*) FROM operation_history").fetchone()[0] == 1
-        expected_v3_rows = 1 if legacy_version >= 3 else 0
-        assert conn.execute("SELECT COUNT(*) FROM aliases").fetchone()[0] == expected_v3_rows
-        assert conn.execute("SELECT COUNT(*) FROM learned_rules").fetchone()[0] == expected_v3_rows
+        assert conn.execute("SELECT COUNT(*) FROM aliases").fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM learned_rules").fetchone()[0] == 1
