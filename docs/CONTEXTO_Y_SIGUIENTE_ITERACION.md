@@ -382,3 +382,25 @@
 5. Ejecutar un grupo amplio de regresiones en una sola PR, con fixtures aislados, sin hashes de contenido ni acceso a datos locales.
 6. CI Windows/Linux y build portable Windows x64 deben pasar sobre el SHA exacto antes de fusionar.
 7. Después de esta tanda, realizar una revisión global de versiones, migraciones, configuración portable, conservación de datos, identificación de nombres y empaquetado. Mantener RC4.8 bloqueada hasta cerrar hallazgos críticos y verificar el ZIP final.
+
+
+## Iteración completada: PR #31, sustituciones concurrentes durante reversión
+- PR: https://github.com/charliebeat03/MediaRename/pull/31
+- Rama: `audit/reversal-concurrent-replacement-matrix`.
+- SHA exacto validado: `e5a5602c449ee2d7e4e7bf0f93f74c396a6dbc30`.
+- CI ejecución `47571426829`: pruebas Windows, Ubuntu/Linux y build portable Windows x64 completados correctamente sobre el mismo SHA. El artefacto portable terminó de construirse y subirse.
+- Pruebas añadidas: sustitución del archivo organizado por symlink colgante/directorio tras la prevalidación; aparición de archivo ajeno, symlink colgante o directorio en la ruta original; sustitución del destino durante una reversión simulada entre volúmenes.
+- Verificaciones: bytes del original y de objetos externos, estado de operación, `media_files.current_path/status` e historial `reversal_needs_review`. Los casos de symlink se omiten individualmente si Windows no permite crearlos; los casos de directorio/archivo continúan.
+- PR #31 fusionada con squash en `d575a52fcfff9ae670f7f8be2bf84a7444d4bf43`.
+- Alcance: pruebas sintéticas; no cambió código de producción ni esquema SQLite. No se accedió a la base personal ni se calcularon hashes de medios.
+- RC4.8 sigue bloqueada; RC4.7 continúa siendo la última versión oficial.
+
+## Siguiente iteración: cancelación y fallos entre movimiento físico y sincronización
+1. Revisar las pruebas ya existentes de PR #18 para no duplicar los casos básicos de fallo en `complete_file_operation` y `complete_reversal`.
+2. Ampliar la matriz de cancelación durante copia entre volúmenes: cancelación antes de copiar, durante la copia, después de escribir todos los bytes y antes de retirar el origen. Comprobar limpieza solo de la copia creada, conservación del original y estado `cancelled` o `needs_review` según el estado real de las rutas.
+3. Inyectar excepciones en los límites inmediatamente posteriores al movimiento físico y antes/durante la sincronización SQLite, para organización y reversión. Verificar `running/sync_pending`, historial, `current_path/status` y reconciliación tras reinicio.
+4. Probar fallos secundarios al registrar `sync_pending` y fallos de reconciliación, sin que la prueba dependa de la misma conexión SQLite fallida para sus aserciones.
+5. Probar que una excepción de callback/progreso no deja una operación físicamente completada marcada incorrectamente como cancelada ni borra una ruta ajena.
+6. Agrupar escenarios relacionados en una PR sobre rama creada desde el `main` actualizado. Solo modificar producción si una prueba demuestra un defecto reproducible.
+7. Exigir CI Windows/Linux y build portable Windows x64 sobre el SHA exacto; actualizar este documento después de integrar.
+8. Después de esta tanda, realizar auditoría global de versiones, migraciones, configuración portable, conservación de datos, identificación de nombres y empaquetado. No publicar RC4.8 hasta cerrar los hallazgos críticos y verificar el ZIP final.
