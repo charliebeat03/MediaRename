@@ -23,7 +23,7 @@ CREATE TABLE scan_jobs(
     destination_path TEXT NOT NULL,
     started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     finished_at TEXT,
-    status TEXT NOT NULL DEFAULT 'pending',
+    status TEXT NOT NULL DEFAULT 'running',
     files_scanned INTEGER NOT NULL DEFAULT 0,
     files_for_review INTEGER NOT NULL DEFAULT 0,
     error_message TEXT
@@ -64,7 +64,7 @@ CREATE TABLE media_files(
 );
 CREATE TABLE review_items(
     id INTEGER PRIMARY KEY,
-    media_file_id INTEGER NOT NULL REFERENCES media_files(id),
+    media_file_id INTEGER NOT NULL REFERENCES media_files(id) ON DELETE CASCADE,
     reason TEXT NOT NULL,
     description TEXT,
     status TEXT NOT NULL DEFAULT 'pending',
