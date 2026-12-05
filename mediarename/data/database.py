@@ -707,7 +707,10 @@ class Database:
 
     def running_file_operations(self):
         with self.connect() as db:
-            rows = db.execute("SELECT * FROM file_operations WHERE status='running' ORDER BY id").fetchall()
+            rows = db.execute("""SELECT o.*, m.file_size AS expected_file_size
+                FROM file_operations o
+                JOIN media_files m ON m.id=o.media_file_id
+                WHERE o.status='running' ORDER BY o.id""").fetchall()
             return [dict(row) for row in rows]
 
     def reconcile_operation(self, operation_id: int, status: str, details: str, current_path: str | None = None):
