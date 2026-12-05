@@ -426,3 +426,5 @@
 - Hay metadatos/documentación desfasados: `README.md` todavía titula el producto como RC4.5 y describe novedades RC4.5; el nombre del workflow sigue diciendo RC4.5; `crear_ejecutable_windows.bat` imprime RC4.2.
 - El workflow empaqueta desde la rama de PR y sube artefacto, pero el endpoint de Releases consultado no mostró publicaciones GitHub. No confundir artefactos temporales de Actions con una release oficial.
 - Tras completar PR #32, alinear los textos visibles y el nombre del workflow con la versión real sin cambiar arbitrariamente el número de paquete; añadir una comprobación automática de coherencia de versiones si puede hacerse sin introducir dependencias.
+
+- Actualización de CI: en la ejecución `47571836847`, Ubuntu/Linux completó correctamente; Windows continúa ejecutando `pytest`. La compilación de módulos y validación de metadatos ya pasaron en ambos jobs. El empaquetado portable depende de que terminen ambas suites. PR #32 sigue abierta y no se ha fusionado.
