@@ -79,6 +79,11 @@ def extract_title_candidate(filename: str) -> str:
         r'\b(?:cap[ií]tulo|cap|episodio|episode|ep)\s*[-_. ]*0*\d{1,4}\b',
         r'(?<![a-z0-9])t\s*0*\d{1,2}(?![a-z0-9])',
         r'(?<![a-z0-9])s\s*0*\d{1,2}(?![a-z0-9])',
+        r'(?<![a-z0-9])(?:su|sess(?:ion)?)\s*0*\d{1,2}(?!\d)',
+        r'(?<![a-z0-9])e\s*0*\d{1,4}(?!\d)',
+        r'(?<![a-z0-9])0*\d{1,3}\s*(?:su|sess(?:ion)?|temp(?:orada)?|season|session|t|s)\s*0*\d{1,2}(?!\d)',
+        r'(?<![a-z0-9])(?:su|sess(?:ion)?|t|s|temp(?:orada)?|season|session)\s*0*\d{1,2}\s*[-_. ]+\s*0*\d{1,4}(?!\d)',
+        r'(?<![a-z0-9])[1-9]\d?\s*[-_.]\s*0*\d{1,4}(?!\d)',
     )
     for pattern in marker_patterns:
         text = re.sub(pattern, ' ', text, flags=re.I)
@@ -92,7 +97,7 @@ def extract_title_candidate(filename: str) -> str:
 def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple[str, ...] = (),
              aliases: dict[str, str | tuple[str, str]] | None = None) -> Identification:
     path_obj = PureWindowsPath(path) if '\\' in path else Path(path)
-    name = _effective_stem(path_obj)
+    name = NOISE.sub(lambda match: ' ' * len(match.group()), _effective_stem(path_obj)).rstrip()
 
     # Formato ya organizado por MediaRename: 03-Título T1.
     canonical = re.match(r'(?i)^(?P<episode>\d{1,4})\s*[-_.]\s*(?P<title>.+?)\s+(?:T|temporada|season)\s*0*(?P<season>\d{1,2})$', name.strip())
@@ -163,11 +168,11 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
     # no estén contiguos y extrae el título quitando los marcadores.
     if not any(item['season'] is not None for item in matches):
         season_markers = list(re.finditer(
-            r'(?i)(?<![a-z0-9])(?:s|t)\s*0*(\d{1,2})(?!\d)|\b(?:temporada|season)\s*0*(\d{1,2})\b|\b0*(\d{1,2})\s*(?:ª|a|ra)?\s*temporada\b',
+            r'(?i)(?<![a-z0-9])(?:su|sess(?:ion)?|s|t)\s*0*(\d{1,2})(?!\d)|\b(?:temporada|season|session)\s*0*(\d{1,2})\b|\b0*(\d{1,2})\s*(?:ª|a|ra)?\s*temporada\b',
             name,
         ))
         episode_markers = list(re.finditer(
-            r'(?i)\b(?:cap[ií]tulo|cap|episodio|episode|ep)\s*[-_. ]*0*(\d{1,4})(?!\d)',
+            r'(?i)(?:\b(?:cap[ií]tulo|cap|episodio|episode|ep)\s*[-_. ]*|(?<![a-z0-9])e\s*)0*(\d{1,4})(?!\d)',
             name,
         ))
         if len(season_markers) == 1 and len(episode_markers) == 1:
@@ -183,6 +188,36 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
                 'score': 95,
                 'kind': 'series',
             })
+
+    # Formatos de proveedores que omiten una de las etiquetas:
+    # "SUITS 04T7" = capítulo 4, temporada 7.
+    compact_pair = re.compile(
+        r'(?i)(?<![a-z0-9])0*(?P<episode>\d{1,3})\s*(?:Su|Sess(?:ion)?|Temp(?:orada)?|Season|T|S)\s*0*(?P<season>\d{1,2})(?!\d)'
+    )
+    for match in compact_pair.finditer(name):
+        matches.append({'name': 'episode_before_season', 'start': match.start(),
+            'end': match.end(), 'season': int(match.group('season')),
+            'episode': int(match.group('episode')), 'score': 96, 'kind': 'series'})
+
+    # "Banshee T3 006", "Banshee S03 6", "Banshee Temp 3 - 006".
+    season_then_episode = re.compile(
+        r'(?i)(?<![a-z0-9])(?:Su|Sess(?:ion)?|T|S|temp(?:orada)?|season|session)\s*0*(?P<season>\d{1,2})'
+        r'\s*[-_. ]+\s*0*(?P<episode>\d{1,4})$'
+    )
+    for match in season_then_episode.finditer(name):
+        matches.append({'name': 'season_then_unlabelled_episode', 'start': match.start(),
+            'end': match.end(), 'season': int(match.group('season')),
+            'episode': int(match.group('episode')), 'score': 95, 'kind': 'series'})
+
+    # "Banshee 3-005", "Banshee 3.5": temporada sin cero inicial y capítulo final.
+    numeric_pair = re.compile(
+        r'(?i)(?<![a-z0-9])0*(?P<season>[1-9]\d?)\s*[-_.]\s*0*(?P<episode>\d{1,4})$'
+    )
+    for match in numeric_pair.finditer(name):
+        if match.start() > 0:
+            matches.append({'name': 'numeric_season_episode', 'start': match.start(),
+                'end': match.end(), 'season': int(match.group('season')),
+                'episode': int(match.group('episode')), 'score': 92, 'kind': 'series'})
 
     if not matches:
         return Identification(path, None, None, None, 'unknown', None, 0, 'review',
@@ -323,3 +358,4 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
     title = format_collection_display_name(title) if title else title
     return Identification(path, title or None, primary['season'], primary['episode'], collection_type,
                           primary['name'], confidence, status, tuple(dict.fromkeys(reasons)))
+
