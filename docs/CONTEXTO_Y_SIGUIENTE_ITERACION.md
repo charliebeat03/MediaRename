@@ -135,3 +135,12 @@
 3. Revisar permisos y errores de filesystem en Windows, incluyendo acceso denegado y archivos bloqueados, manteniendo los originales y el estado de revisión coherente.
 4. Verificar diálogos con geometrías pequeñas y escalas DPI altas mediante pruebas automatizadas; distinguir claramente lo que se puede validar en CI de lo que requeriría un monitor físico.
 5. Mantener RC4.8 bloqueada hasta cerrar hallazgos críticos y verificar un build portable del SHA final integrado. No reemplazar RC4.7 ni entregar una nueva versión antes de comprobar el ZIP, estructura, ejecutable y SHA-256.
+
+
+## Iteración en curso: verificación de tamaño al recuperar movimientos interrumpidos
+- Rama: `audit/recovery-file-size-integrity`.
+- Hallazgo: `recover_interrupted()` consideraba completado cualquier movimiento con origen ausente y un archivo regular en destino. Si otro archivo ocupaba esa ruta después de la interrupción, el sistema podía atribuirlo erróneamente a la operación y actualizar `media_files.current_path`.
+- Cambio: `running_file_operations()` incluye el tamaño registrado de `media_files`; la recuperación solo marca como completado el caso destino-presente/origen-ausente si el tamaño coincide. Si no coincide o no se puede verificar, pasa a `needs_review` y no actualiza la ruta actual del medio.
+- Prueba añadida: se simula la desaparición del origen y la aparición de un archivo distinto, de tamaño diferente, en destino. Se comprueba que el archivo sustituto no se toca, que la operación queda en revisión y que SQLite conserva la ruta previa.
+- Limitación deliberada: el tamaño no demuestra identidad del contenido. No se calculan hashes porque el requisito del proyecto es no hacer hashing; un archivo sustituto del mismo tamaño no se puede distinguir de forma fiable tras una interrupción y seguirá siendo una limitación que debe explicarse.
+- Estado: pendiente CI Windows/Linux y build portable sobre el SHA final. No fusionar hasta validar los tres trabajos.
