@@ -568,7 +568,13 @@ class Organizer:
             elif not source_exists and destination_exists:
                 expected_size = operation.get('expected_file_size')
                 try:
-                    destination_size = os.lstat(os.fspath(destination)).st_size
+                    destination_info = os.lstat(os.fspath(destination))
+                    reparse_flag = getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0)
+                    destination_is_regular = stat.S_ISREG(destination_info.st_mode)
+                    destination_is_reparse = bool(
+                        reparse_flag and getattr(destination_info, 'st_file_attributes', 0) & reparse_flag
+                    )
+                    destination_size = destination_info.st_size if destination_is_regular and not destination_is_reparse else None
                 except OSError:
                     destination_size = None
                 if expected_size is None or destination_size is None or int(destination_size) != int(expected_size):
