@@ -268,3 +268,42 @@ def test_all_lowercase_or_uppercase_titles_get_normalized_display_case():
     assert lower.title == upper.title == "Suits"
     spanish_lower = identify("/tmp/la casa de papel 1x02.mkv")
     assert spanish_lower.title == "La casa de papel"
+
+
+def test_committed_compact_provider_formats_are_recognized():
+    cases = [
+        ("SUITS 04T7.mkv", "Suits", 7, 4),
+        ("Banshee T3 006.mkv", "Banshee", 3, 6),
+        ("Banshee 3-005.mkv", "Banshee", 3, 5),
+    ]
+    for filename, title, season, episode in cases:
+        item = identify("/tmp/" + filename)
+        assert item.title == title
+        assert item.season == season
+        assert item.episode == episode
+        assert item.collection_type == "series"
+        assert item.status == "auto_candidate"
+
+
+def test_session_and_spanish_season_episode_marker_variants():
+    cases = [
+        ("Show Session 2 Episode 07.mkv", 2, 7),
+        ("Show Su 2 Cap 08.mkv", 2, 8),
+        ("Show Season 2 Chapter 09.mkv", 2, 9),
+        ("Show Temporada 2 Episodio 10.mkv", 2, 10),
+    ]
+    for filename, season, episode in cases:
+        item = identify("/tmp/" + filename)
+        assert item.title == "Show"
+        assert item.season == season
+        assert item.episode == episode
+        assert item.collection_type == "series"
+        assert item.status == "auto_candidate"
+
+
+def test_volume_part_book_and_tomo_numbers_never_become_episodes():
+    for qualifier in ("Volume 2", "Vol. 3", "Tomo 4", "Parte 5", "Part 6", "Libro 7", "Book 8"):
+        item = identify("/tmp/Obra " + qualifier + ".mkv")
+        assert item.episode is None
+        assert item.season is None
+        assert item.status == "review"
