@@ -2,12 +2,12 @@
 
 ## Estado actual
 - Rama principal: `main`.
-- Versión actual: **1.0.0-rc4.7** (RC4.8 en preparación; sin cambio de versión publicado).
+- Versión publicada: **1.0.0-rc4.7**. RC4.8 todavía no se ha publicado.
 - PR #11 fusionada: versión, changelog y continuidad actualizados.
 - CI de PR #11 aprobado en Windows y Ubuntu; compilación portable Windows x64 aprobada.
 - Artefacto RC4.7 generado: `MediaRename-Windows-x64`, ZIP de aproximadamente 40 MB. SHA-256: `227e0db91d56b3ee893c23d599597e8b659cf20ea9aa8b6d2a97614e495adb2b`.
 - ZIP descargado y comprobado: integridad correcta, 176 entradas y ejecutable `MediaRename/Media Rename.exe` presente.
-- PR #12 fusionada: pruebas sintéticas de duplicados y separación por tipo. CI Windows/Ubuntu y compilación portable aprobados. Commit de merge: `8bed6f4aa56ff04e7a51a6794a1c6e3bf59b6250`.
+- PR #12 fusionada: pruebas sintéticas de duplicados y separación por tipo. CI Windows/Ubuntu y compilación portable aprobados. Merge: `8bed6f4aa56ff04e7a51a6794a1c6e3bf59b6250`.
 - La base de datos local está en `%LOCALAPPDATA%\\MediaRename`. Nunca borrar, reinicializar ni reemplazar los datos del usuario durante una actualización.
 
 ## Funcionalidad consolidada
@@ -55,12 +55,25 @@
   4. Dos archivos con el mismo capítulo de novela deben ir a revisión y mantener temporada nula.
 - Esta PR solo caracteriza el comportamiento actual con pruebas. No cambia todavía la lógica de producción.
 
+## PR #13: recuperación de reversiones interrumpidas
+- Rama: `fix/reversal-recovery-state`; fusionada en `2088065f5ac4636598b8f13b3598131553b23423`.
+- Corregido `reconcile_operation`: una reversión `move_back` recuperada como completada deja el registro de medios en estado `restored`, no `organized`.
+- Prueba sintética que reproduce el cierre después del movimiento físico de vuelta y antes de sincronizar SQLite.
+- CI Windows/Ubuntu y compilación portable Windows x64 aprobados en el commit validado `4fe06c26fe175470793c4901e5a1c5cd7a9b6481`.
+
+## PR #14: recuperación segura ante enlaces simbólicos
+- Rama: `fix/recovery-symlink-safety`; abierta, CI pendiente.
+- Hallazgo: `recover_interrupted` usaba `Path.is_file()`, que sigue enlaces simbólicos. Una ruta que apunta a un archivo externo podía confundirse con el archivo administrado.
+- Corrección: los enlaces simbólicos, directorios y objetos no regulares se consideran ambiguos y se envían a `needs_review`; la recuperación no sigue ni modifica el destino del enlace.
+- Prueba sintética para enlaces en la ruta de origen y en la de destino, verificando que el objetivo externo permanece intacto.
+- No se modifica la política de movimiento normal ni se publica una versión nueva.
+
 ## Próximos trabajos
-1. Completar CI y revisar PR #12. Si falla, corregir el caso real sin debilitar la identificación conservadora.
+1. Validar PR #14 en Windows/Linux y empaquetado portable; corregir diferencias de permisos de enlaces simbólicos sin debilitar la seguridad.
 2. Añadir pruebas de colecciones homónimas en historial, revisiones, alias, destinos y reporte de capítulos faltantes.
-3. Auditar operaciones de movimiento, cancelación, recuperación y reversión ante colisiones, destinos existentes, interrupciones y fallos entre copia y eliminación del origen.
+3. Completar auditoría de movimientos: colisiones concurrentes, interrupciones durante copia, restauración, permisos y recuperación.
 4. Ampliar pruebas de migración desde esquemas anteriores a v5 si existe una ruta de migración reproducible.
-5. Registrar cada iteración con PR/commit, resultado de CI, limitaciones conocidas y siguiente trabajo.
+5. Tras cerrar las correcciones de seguridad, valorar publicación RC4.8 con artefacto nuevo y comprobación SHA-256.
 
 ## Reglas permanentes de seguridad
 - No mover por aproximación archivos desconocidos o ambiguos.
