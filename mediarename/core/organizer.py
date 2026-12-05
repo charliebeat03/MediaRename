@@ -571,14 +571,26 @@ class Organizer:
                 continue
             source_exists = source.is_file() and not source.is_symlink()
             destination_exists = destination.is_file() and not destination.is_symlink()
+            # Revalidar presencia después de clasificar el tipo. Si otro proceso
+            # creó/reemplazó un objeto entre la primera inspección y estas
+            # comprobaciones, no tratar una ruta no regular como simplemente ausente.
+            source_presence_after = Organizer._path_presence(source)
+            destination_presence_after = Organizer._path_presence(destination)
+            presence_changed = (
+                source_presence_after is None
+                or destination_presence_after is None
+                or source_presence_after != source_present
+                or destination_presence_after != destination_present
+            )
             unsafe_path = (
-                (source_present and not source_exists)
+                presence_changed
+                or (source_present and not source_exists)
                 or (destination_present and not destination_exists)
             )
             if unsafe_path:
-                detail = 'Una de las rutas contiene un enlace simbólico o un objeto que no es un archivo regular. Requiere revisión manual.'
+                detail = 'Una ruta cambió durante la inspección, no se pudo verificar o contiene un enlace simbólico/objeto no regular. Requiere revisión manual.'
                 self.database.reconcile_operation(operation['id'], 'needs_review', detail)
-                messages.append(f"#{operation['id']}: ruta no regular o enlace simbólico; no se modificó ningún archivo.")
+                messages.append(f"#{operation['id']}: ruta cambió o no es regular; no se modificó ningún archivo.")
             elif source_exists and not destination_exists:
                 detail = 'Recuperación: el origen existe y el destino no; el movimiento no llegó a completarse.'
                 self.database.reconcile_operation(operation['id'], 'failed', detail)
