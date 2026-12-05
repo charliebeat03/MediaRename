@@ -525,3 +525,31 @@
 - Commit inicial de prueba: `3e17204e847d3832a3d24477e257b446c9d8fc5f`.
 - Pendiente: validar test y CI Windows/Linux + build portable en el SHA final. No fusionar antes de que los tres trabajos pasen sobre el mismo SHA.
 - Próximo trabajo tras esta prueba: revisar la fidelidad de los snapshots v1-v4, especialmente que los fixtures de cada versión no incluyan anticipadamente tablas de migraciones posteriores; después ampliar solo los casos históricos que falten. Mantener RC4.8 bloqueada.
+
+
+## Iteración completada: PR #36, recuperación de migración SQLite v5→v6 parcialmente aplicada
+- PR: https://github.com/charliebeat03/MediaRename/pull/36
+- Rama: audit/partial-sqlite-migration-recovery.
+- SHA validado: 18b5b0c841e326c227bf274a1ea605e9795ad2bd.
+- CI ejecución 47574275820: suite Windows, suite Ubuntu/Linux y build portable Windows x64 completados correctamente sobre el mismo SHA.
+- PR #36 fusionada con squash en 25ed4090c5356376fd0f50791ffd40edb015c090.
+- Nueva prueba tests/test_partial_sqlite_migration_recovery.py: simula que ya existe un índice de v6, faltan dos y user_version=5; la siguiente apertura completa los índices ausentes, conserva configuración, colección, alias, medio, operación e historial, pasa integrity_check y foreign_key_check, y una segunda apertura no duplica filas.
+- No se modificó producción porque la migración existente usa CREATE INDEX IF NOT EXISTS y reanuda correctamente este estado.
+- Solo se usaron bases sintéticas tmp_path; no se accedió a la base personal ni a vídeos reales.
+- RC4.7 continúa siendo la última versión oficial; RC4.8 permanece bloqueada.
+
+## Revisión de fidelidad de snapshots históricos (resultado)
+- tests/test_sqlite_migrations_v1_v4.py crea snapshots sintéticos basados en la DDL de v1 y añade scan_job_warnings desde v2; los datos de v1-v4 conservan configuración, scan job, colección, temporada, medio, revisión, operación e historial.
+- La DDL Python v1 ya contiene aliases, learned_rules, identification_results, expected_episodes y missing_episodes; por ello su presencia en snapshots Python v1-v4 no es contaminación de versiones posteriores. La migración v3 las crea con IF NOT EXISTS para completar el esquema C# que carecía de ellas.
+- v4 añade context_signature solo si falta; los snapshots Python v1-v3 parten de la DDL que ya la incluye, mientras el fixture C# v0.1/v0.2 la omite y verifica el valor por defecto vacío después de migrar.
+- Hay dos coberturas C# diferenciadas: fixture v0.1 sin user_version/índice único de current_path en tests/test_scanner_database.py, y fixture v0.2 con tablas v3 ausentes y context_signature ausente en tests/test_sqlite_migrations_v1_v4.py.
+- La auditoría confirma conservación de datos e integridad referencial en esos fixtures, pero no reproduce cada archivo binario histórico de producción ni valida todos los posibles datos corruptos/duplicados que pudieran existir en instalaciones antiguas. No se afirmará compatibilidad con toda base histórica imaginable.
+- Próxima ampliación: auditar restricciones e índices efectivos tras migrar C# v0.1/v0.2, especialmente la ausencia histórica de restricciones UNIQUE. Determinar si la aplicación depende de ellas y cómo tratar duplicados preexistentes sin borrar ni fusionar registros automáticamente. No introducir índices únicos ni cambios destructivos sin una prueba que defina la política segura.
+
+## Siguiente iteración: regresión final de identificación de nombres
+1. Leer los tests actuales de identificación y la implementación de parser/clasificador antes de añadir casos.
+2. Comparar cobertura contra los formatos comprometidos: T/Temp/S/Su/Session/Season, E/Episode, Cap/Chapter; órdenes variables; SUITS 04T7, Banshee T3 006, Banshee 3-005.
+3. Verificar que Volume/Vol/Tomo/Parte/Part/Libro/Book no se convierten por sí solos en temporada/episodio, y que números de resolución, codecs, años, versiones, tamaños y ediciones no contaminan la identificación.
+4. Revisar marcadores contradictorios, alias ambiguos, títulos numéricos, nombres de colecciones homónimas, capítulos duplicados y casos sin contexto.
+5. Añadir solo regresiones no cubiertas, con expectativas conservadoras: cualquier ambigüedad queda en revisión y nunca se autoorganiza por aproximación.
+6. Ejecutar CI Windows/Linux y portable sobre el SHA exacto antes de integrar; actualizar este documento tras el merge. Mantener RC4.8 bloqueada.
