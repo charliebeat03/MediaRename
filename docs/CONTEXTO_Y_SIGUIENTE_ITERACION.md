@@ -293,3 +293,6 @@
 - CI ejecución `47533139932`: Windows, Ubuntu/Linux y build portable Windows x64 completados correctamente sobre ese SHA.
 - PR #25 fusionada con squash en `488d6642bcaca402f4ee6665d301375f93ae4cf4`.
 - Alcance: pruebas de geometría sintética y Qt offscreen. No se afirma prueba física con monitores de distintas densidades DPI; eso sigue requiriendo validación manual en hardware.
+
+- Primera CI de PR #26, ejecución `47533380534`, SHA `958cddaeaef3cce895e819c1cb853731d7ae2297`: Linux pasó, pero Windows mostró que el sistema de archivos/descriptor puede permitir la escritura concurrente además de bloquearla. El primer ajuste asumía siempre bloqueo y la aserción falló porque el origen sí cambió a bytes B. No fue un fallo de producción.
+- Corrección: la prueba ahora registra explícitamente si la mutación se completó o fue bloqueada. Si se completó, exige bytes B y detección del cambio; si fue bloqueada, exige bytes A. En ambos casos exige error de operación y limpieza del destino parcial. SHA actualizado `5615c5e9787c6a7c0d692012a1a93968076a42e0`; CI nueva `47533570760` en cola.
