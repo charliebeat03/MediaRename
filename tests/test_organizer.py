@@ -719,6 +719,49 @@ def test_recovery_never_follows_symlink_paths(tmp_path):
         assert messages and 'enlace simbólico' in messages[0]
 
 
+def test_recovery_rejects_dangling_symlinks_and_directories_in_both_paths(tmp_path):
+    import pytest
+
+    for location in ('source', 'destination'):
+        for object_kind in ('dangling_symlink', 'directory'):
+            case = tmp_path / location / object_kind
+            case.mkdir(parents=True)
+            db = Database(case / 'db.sqlite')
+            source = case / 'input.mp4'
+            destination = case / 'dest' / 'input.mp4'
+            destination.parent.mkdir()
+            seed = case / 'seed.mp4'
+            seed.write_bytes(b'media')
+            job = db.start_scan(str(case), str(destination.parent))
+            video = VideoFile(str(seed), seed.name, '.mp4', seed.stat().st_size, '2026-01-01T00:00:00+00:00')
+            db.store_scan(job, [video], [])
+            db.finish_scan(job, 1, 'completed')
+
+            occupied = source if location == 'source' else destination
+            if object_kind == 'dangling_symlink':
+                try:
+                    occupied.symlink_to(case / 'missing-target.mp4')
+                except (OSError, NotImplementedError):
+                    pytest.skip('El entorno no permite crear enlaces simbólicos.')
+            else:
+                occupied.mkdir()
+
+            operation_id = _running_operation(db, 1, source, destination)
+            messages = Organizer(db).recover_interrupted()
+
+            operation = db.get_file_operation(operation_id)
+            assert operation['status'] == 'needs_review'
+            assert occupied.is_symlink() if object_kind == 'dangling_symlink' else occupied.is_dir()
+            assert not (case / 'missing-target.mp4').exists()
+            assert messages and 'no se modificó ningún archivo' in messages[0]
+            with db.connect() as conn:
+                media = conn.execute(
+                    'SELECT current_path,status FROM media_files WHERE id=1'
+                ).fetchone()
+            assert media['current_path'] == str(seed)
+            assert media['status'] == 'scanned'
+
+
 def test_move_remains_recoverable_when_database_sync_fails_after_physical_move(tmp_path, monkeypatch):
     db = Database(tmp_path / 'db.sqlite')
     path = tmp_path / 'Show S01E03.mkv'
