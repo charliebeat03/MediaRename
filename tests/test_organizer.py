@@ -1647,3 +1647,174 @@ def test_cross_volume_reverse_preserves_organized_source_if_restore_destination_
         media = conn.execute('SELECT current_path,status FROM media_files WHERE id=1').fetchone()
     assert media['current_path'] == str(organized)
     assert media['status'] == 'organized'
+
+
+
+def test_execute_keeps_physical_move_recoverable_when_database_raises_move_cancelled(tmp_path, monkeypatch):
+    from mediarename.core.organizer import MoveCancelled
+
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+    job, source = _scan(db, tmp_path, path.name, info)
+    organizer = Organizer(db)
+    plan = organizer.build_plan(job)
+    destination = Path(plan[0].destination)
+
+    def cancel_during_sync(*args, **kwargs):
+        raise MoveCancelled('cancelación tardía inyectada en sincronización')
+
+    monkeypatch.setattr(db, 'complete_file_operation', cancel_during_sync)
+    moved, errors = organizer.execute(plan)
+
+    assert moved == 0 and errors
+    assert not source.exists()
+    assert destination.is_file() and destination.read_bytes() == b'video-fixture'
+    operation = db.list_file_operations()[0]
+    assert operation['status'] == 'running'
+    assert 'sincronizar SQLite' in operation['error_message']
+    assert db.get_operation_history(operation['id'])[-1]['event_type'] == 'sync_pending'
+
+    monkeypatch.undo()
+    messages = organizer.recover_interrupted()
+    recovered = db.get_file_operation(operation['id'])
+    assert messages and recovered['status'] == 'completed'
+    with db.connect() as conn:
+        media = conn.execute('SELECT current_path,status FROM media_files WHERE id=1').fetchone()
+    assert media['current_path'] == str(destination)
+    assert media['status'] == 'organized'
+
+
+def test_execute_remains_recoverable_when_sync_pending_recording_also_fails(tmp_path, monkeypatch):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+    job, source = _scan(db, tmp_path, path.name, info)
+    organizer = Organizer(db)
+    plan = organizer.build_plan(job)
+    destination = Path(plan[0].destination)
+
+    def fail_completion(*args, **kwargs):
+        raise RuntimeError('SQLite completion unavailable')
+
+    def fail_pending_record(*args, **kwargs):
+        raise RuntimeError('SQLite pending marker unavailable')
+
+    monkeypatch.setattr(db, 'complete_file_operation', fail_completion)
+    monkeypatch.setattr(db, 'mark_operation_sync_pending', fail_pending_record)
+    moved, errors = organizer.execute(plan)
+
+    assert moved == 0 and errors
+    assert not source.exists()
+    assert destination.is_file() and destination.read_bytes() == b'video-fixture'
+    operation = db.list_file_operations()[0]
+    assert operation['status'] == 'running'
+
+    monkeypatch.undo()
+    messages = organizer.recover_interrupted()
+    recovered = db.get_file_operation(operation['id'])
+    assert messages and recovered['status'] == 'completed'
+    with db.connect() as conn:
+        media = conn.execute('SELECT current_path,status FROM media_files WHERE id=1').fetchone()
+    assert media['current_path'] == str(destination)
+    assert media['status'] == 'organized'
+
+
+def test_reverse_remains_recoverable_when_database_raises_move_cancelled_after_restore(tmp_path, monkeypatch):
+    from mediarename.core.organizer import MoveCancelled
+
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+    job, source = _scan(db, tmp_path, path.name, info)
+    organizer = Organizer(db)
+    moved, errors = organizer.execute(organizer.build_plan(job))
+    assert moved == 1 and not errors
+    original = db.list_file_operations()[0]
+    organized_path = Path(original['destination_path'])
+
+    def cancel_during_sync(*args, **kwargs):
+        raise MoveCancelled('cancelación tardía inyectada en sincronización')
+
+    monkeypatch.setattr(db, 'complete_reversal', cancel_during_sync)
+    ok, message = organizer.reverse(original['id'])
+
+    assert not ok and 'sincronizar el historial' in message
+    assert source.is_file() and source.read_bytes() == b'video-fixture'
+    assert not organized_path.exists()
+    reversal = db.list_file_operations()[0]
+    assert reversal['operation_type'] == 'move_back'
+    assert reversal['status'] == 'running'
+    assert 'sincronizar SQLite' in reversal['error_message']
+    assert db.get_operation_history(reversal['id'])[-1]['event_type'] == 'sync_pending'
+
+    monkeypatch.undo()
+    messages = organizer.recover_interrupted()
+    recovered = db.get_file_operation(reversal['id'])
+    assert messages and recovered['status'] == 'completed'
+    with db.connect() as conn:
+        media = conn.execute('SELECT current_path,status FROM media_files WHERE id=1').fetchone()
+    assert media['current_path'] == str(source)
+    assert media['status'] == 'restored'
+
+
+def test_execute_cancellation_after_last_copied_chunk_keeps_original_and_cleans_copy(tmp_path, monkeypatch):
+    import threading
+    import pytest
+    from mediarename.core.organizer import MoveCancelled
+
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+    job, source = _scan(db, tmp_path, path.name, info)
+    organizer = Organizer(db)
+    plan = organizer.build_plan(job)
+    destination = Path(plan[0].destination)
+    _force_cross_volume_stats(monkeypatch, source, destination)
+    cancel = threading.Event()
+
+    def cancel_after_all_bytes(index, total, copied, total_bytes, filename):
+        if copied == total_bytes:
+            cancel.set()
+
+    with pytest.raises(MoveCancelled):
+        organizer.execute(
+            plan,
+            cancel_event=cancel,
+            copy_progress_callback=cancel_after_all_bytes,
+        )
+
+    assert source.is_file() and source.read_bytes() == b'video-fixture'
+    assert not destination.exists()
+    operation = db.list_file_operations()[0]
+    assert operation['status'] == 'cancelled'
+    with db.connect() as conn:
+        media = conn.execute('SELECT current_path,status FROM media_files WHERE id=1').fetchone()
+    assert media['current_path'] == str(source)
+    assert media['status'] == 'confirmed'
+
+
+def test_execute_callback_exception_during_copy_cleans_only_partial_destination(tmp_path, monkeypatch):
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+    job, source = _scan(db, tmp_path, path.name, info)
+    organizer = Organizer(db)
+    plan = organizer.build_plan(job)
+    destination = Path(plan[0].destination)
+    _force_cross_volume_stats(monkeypatch, source, destination)
+
+    def fail_progress(*args, **kwargs):
+        raise RuntimeError('progress callback failed')
+
+    moved, errors = organizer.execute(plan, copy_progress_callback=fail_progress)
+
+    assert moved == 0 and errors
+    assert source.is_file() and source.read_bytes() == b'video-fixture'
+    assert not destination.exists()
+    operation = db.list_file_operations()[0]
+    assert operation['status'] == 'failed'
+    with db.connect() as conn:
+        media = conn.execute('SELECT current_path,status FROM media_files WHERE id=1').fetchone()
+    assert media['current_path'] == str(source)
+    assert media['status'] == 'confirmed'
