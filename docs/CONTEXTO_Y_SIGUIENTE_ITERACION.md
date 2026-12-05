@@ -107,3 +107,11 @@
 - SHA validado antes de fusionar: `e7ad60e95acb17cc0b8f01c95f3f8aff859f79cc`; ejecución CI `47528559516`: Windows, Ubuntu/Linux y build portable Windows x64 completados correctamente.
 - Limitación: las comprobaciones no eliminan por completo una carrera hostil de sustitución de directorios entre comprobación y operación; no se afirma protección absoluta frente a ella.
 - No se ha generado RC4.8. La última descarga sigue siendo RC4.7.
+
+
+## Iteración en curso: auditoría de colisiones durante reversión
+- Rama: `audit/reversal-collision-recovery`.
+- Hallazgo: los bloques de error de organización y reversión usaban `Path.exists()` para decidir si ambas rutas seguían ocupadas. Un symlink colgante o un directorio creado concurrentemente puede hacer que `exists()` no refleje correctamente el objeto que bloquea el destino, dejando la operación como `failed` en vez de señalar el estado ambiguo.
+- Cambio: clasificador conservador basado en `os.path.lexists()` y comprobación de archivo regular. Solo se marca `failed` cuando el origen sigue siendo un archivo regular y el destino está completamente libre; cualquier objeto inesperado, ambas rutas ocupadas o ambas ausentes pasa a `needs_review`.
+- Pruebas añadidas: colisión concurrente de reversión con symlink colgante y con directorio. Verifican que el vídeo organizado permanece intacto, que no se sigue el enlace y que la operación queda marcada para revisión.
+- Estado: pendiente CI Windows/Linux y build portable sobre el SHA final. No fusionar hasta validar los tres trabajos.
