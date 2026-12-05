@@ -1,10 +1,11 @@
 # MediaRename: contexto de desarrollo y siguiente iteración
 
 ## Estado actual
-- Versión: RC4.6.
+- Versión publicada: RC4.6.
 - Rama principal: `main`.
 - RC4.5 incorporó aprendizaje adaptativo de patrones estructurales a partir de confirmaciones manuales.
 - RC4.6 incorpora el centro de administración de esos patrones.
+- PR de publicación RC4.6: #7, fusionada en `main`.
 - Los datos locales existentes se conservan. No borrar ni sustituir la base de datos de `%LOCALAPPDATA%\\MediaRename`.
 
 ## Reconocimiento y aprendizaje
@@ -25,18 +26,22 @@
 ## Validación RC4.6
 - CI Linux y Windows superados.
 - Compilación portable Windows x64 superada.
-- La suite incluye pruebas de listado, conflicto, reglas independientes entre colecciones y activación/desactivación.
+- ZIP portable generado y comprobado sin errores de integridad.
 - Las pruebas automatizadas usan datos sintéticos. Aún es necesaria la prueba final del usuario con copias de nombres reales de series y novelas.
 
+## Iteración RC4.7: simulación de números distractores
+- Rama de trabajo: `test/rc4.7-distractor-simulation`.
+- Añadida `tests/test_filename_distractors.py` con 3.000 combinaciones sintéticas de títulos, marcadores explícitos y números distractores (años, volúmenes, partes, discos, tomos, ediciones y calidad).
+- Añadidas pruebas para combinaciones contradictorias de temporada/capítulo y para nombres con números sin marcador explícito.
+- Objetivo de seguridad: solo aceptar como candidatos automáticos los nombres con identificación inequívoca; los conflictos y los números sueltos deben permanecer en revisión.
+- Estado: pruebas añadidas, pendientes de ejecución en CI. No se afirma todavía que la matriz haya pasado.
+
 ## Próximos trabajos
-1. Ampliar la matriz de patrones con números extra: año, volumen, parte, disco, tomo, libro y edición.
+1. Ejecutar y analizar las 3.000 simulaciones; corregir cualquier falso positivo sin debilitar los criterios conservadores.
 2. Probar compatibilidad con una copia de una base SQLite anterior a RC4.5, verificando alias, historial, revisiones, correcciones y reglas aprendidas.
 3. Ampliar pruebas de novelas con capítulos por volumen/parte/tomo/libro y temporadas opcionales.
 4. Reforzar recuperación ante duplicados, capítulos repetidos y títulos iguales con tipo de colección diferente.
 5. Investigar mejoras de accesibilidad y claridad del centro de aprendizaje sin arriesgar movimientos automáticos.
-
-## Próxima iteración recomendada
-Crear una batería de simulación con miles de nombres sintéticos que incluya números distractores (años, volúmenes, partes, discos, tomos y ediciones). Verificar que solo se mueven los archivos inequívocos y que los dudosos permanecen intactos en revisión. Registrar resultados y decisiones en este documento.
 
 ## Regla de seguridad
 Los archivos desconocidos o ambiguos permanecen intactos. No usar inferencia aproximada para decidir movimientos. No borrar ni reinicializar los datos de usuario durante actualizaciones.
