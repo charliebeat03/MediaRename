@@ -553,3 +553,22 @@
 4. Revisar marcadores contradictorios, alias ambiguos, títulos numéricos, nombres de colecciones homónimas, capítulos duplicados y casos sin contexto.
 5. Añadir solo regresiones no cubiertas, con expectativas conservadoras: cualquier ambigüedad queda en revisión y nunca se autoorganiza por aproximación.
 6. Ejecutar CI Windows/Linux y portable sobre el SHA exacto antes de integrar; actualizar este documento tras el merge. Mantener RC4.8 bloqueada.
+
+
+## Iteración completada: PR #36, recuperación de migración SQLite v5→v6 parcialmente aplicada
+- PR: https://github.com/charliebeat03/MediaRename/pull/36
+- Rama: `audit/partial-sqlite-migration-recovery`.
+- SHA validado: `18b5b0c841e326c227bf274a1ea605e9795ad2bd`.
+- CI ejecución `47574275820`: Windows, Ubuntu/Linux y build portable Windows x64 completados correctamente sobre el mismo SHA.
+- Artefacto CI Windows x64: 40,957,960 bytes; digest reportado por GitHub Actions `sha256:3a22706a1558b63359f44f81300ceb788b1272a97c9dfb6a2ef7b7edef37a848`. Artefacto temporal, no release.
+- PR #36 fusionada con squash en `25ed4090c5356376fd0f50791ffd40edb015c090`.
+- Prueba nueva simula una migración v5→v6 interrumpida después de crear solo uno de los tres índices; la reapertura completa los faltantes, preserva configuración/colección/alias/medio/operación/historial, pasa integridad y claves foráneas y no duplica filas.
+- No se modificó código de producción ni se accedió a bases personales o archivos multimedia.
+
+## Iteración en curso: fidelidad de snapshots SQLite históricos v1-v4
+- Rama: `audit/historical-v3-v4-snapshot-fidelity`.
+- Hallazgo: `tests/test_sqlite_migrations_v1_v4.py` construía todos los snapshots desde `_BASE_SCHEMA`, que incluía `media_files.context_signature`. Esa columna se añadió realmente en migración v4. Por tanto, los fixtures v1, v2 y v3 estaban adelantados respecto a sus versiones y no ejercitaban el `ALTER TABLE` de v3→v4.
+- Corrección de prueba: para versiones 1, 2 y 3 se elimina la columna del DDL histórico antes de crear el snapshot; v4 la conserva. Se añade una aserción durante la construcción del fixture para impedir que vuelva a etiquetarse con una versión un esquema que ya contiene una columna futura.
+- Commit inicial: `0e858992fb52f0ee2723a9533fc824fa148bcde9`.
+- Pendiente: ejecutar CI Windows/Linux y build portable en el SHA final; revisar resultados y fusionar solo con las tres validaciones aprobadas sobre el mismo SHA.
+- Próxima comprobación: verificar también que el test C# v0.1/v0.2 cubre las tablas v3 ausentes y que la prueba de v4 confirma el valor por defecto y preserva valores existentes, no solo la presencia de la columna. Después continuar con identificación y filesystem global. RC4.8 permanece bloqueada.
