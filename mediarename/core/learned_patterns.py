@@ -125,7 +125,7 @@ def apply_pattern(filename: str, patterns: list[dict]) -> dict | None:
         return None
     mappings = {
         (item.get("collection_type"), item.get("episode_index"), item.get("season_index"),
-         item.get("title"), item.get("season"))
+         item.get("title"))
         for item, _ in candidates
     }
     # Si la misma huella tiene asignaciones distintas, no se aplica.
