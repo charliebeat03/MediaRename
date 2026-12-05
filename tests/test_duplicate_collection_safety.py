@@ -2,6 +2,7 @@ from pathlib import Path
 
 from mediarename.core.models import Identification, VideoFile
 from mediarename.data.database import Database
+from mediarename.core.organizer import Organizer
 
 
 def _save_scan(db, tmp_path, records):
@@ -82,6 +83,16 @@ def test_same_title_and_number_but_series_and_novel_are_distinct(tmp_path):
     assert {row["collection_type"] for row in rows} == {"series", "novel"}
     assert len({row["id"] for row in rows}) == 2
     assert {row["normalized_title"] for row in rows} == {"aurora"}
+
+    plan = Organizer(db).build_plan(job)
+    assert len(plan) == 2
+    destinations = {item.destination for item in plan}
+    series_destination = next(path for path in destinations if "T1" in Path(path).parent.name)
+    novel_destination = next(path for path in destinations if path.endswith("003-Aurora.mp4"))
+    assert Path(series_destination).parent.name == "Aurora T1"
+    assert Path(series_destination).parent.parent.name == "Aurora"
+    assert Path(novel_destination).parent.name == "Aurora"
+    assert Path(novel_destination) != Path(series_destination)
 
 
 def test_duplicate_novel_chapters_are_reviewed_without_inventing_seasons(tmp_path):
