@@ -1461,3 +1461,32 @@ def test_interrupted_reversal_state_matrix_preserves_media_state_and_history(tmp
             str(original_path) if scenario == 'destination_only' else str(organized_path)
         )
         assert f"recovery_{expected_operation_status}" in events
+
+
+def test_cross_volume_move_preserves_source_if_destination_is_replaced_during_metadata_copy(tmp_path, monkeypatch):
+    import mediarename.core.organizer as organizer_module
+    db = Database(tmp_path / 'db.sqlite')
+    path = tmp_path / 'Show S01E03.mkv'
+    info = Identification(str(path), 'Show', 1, 3, 'series', 'S01E03', 99, 'confirmed')
+    job, source = _scan(db, tmp_path, path.name, info)
+    organizer = Organizer(db)
+    plan = organizer.build_plan(job)
+    destination = Path(plan[0].destination)
+    _force_cross_volume_stats(monkeypatch, source, destination)
+
+    def replace_destination(_source, target, *args, **kwargs):
+        target.unlink()
+        target.write_bytes(b'foreign-replacement')
+
+    monkeypatch.setattr(organizer_module.shutil, 'copystat', replace_destination)
+    moved, errors = organizer.execute(plan)
+
+    assert moved == 0 and errors
+    assert source.is_file() and source.read_bytes() == b'video-fixture'
+    assert destination.is_file() and destination.read_bytes() == b'foreign-replacement'
+    operation = db.list_file_operations()[0]
+    assert operation['status'] == 'needs_review'
+    with db.connect() as conn:
+        media = conn.execute('SELECT current_path,status FROM media_files WHERE id=1').fetchone()
+    assert media['current_path'] == str(source)
+    assert media['status'] == 'scanned'
