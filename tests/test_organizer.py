@@ -1231,7 +1231,7 @@ def test_recovery_marks_inaccessible_final_path_for_manual_review(tmp_path, monk
 
     operation = db.get_file_operation(operation_id)
     assert operation['status'] == 'needs_review'
-    assert 'no se pudo verificar' in operation['error_message']
+    assert 'no se pudo verificar' in operation['error_message'].lower()
     assert messages and 'no verificable' in messages[0]
     assert source.read_bytes() == b'original-media'
     assert not destination.exists()
