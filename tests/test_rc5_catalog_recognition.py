@@ -137,13 +137,19 @@ def test_reality_gala_files_are_treated_as_series():
 
 
 def test_reality_daily_filename_suggests_series_without_inventing_episode():
+    filename = "Gran Hermano VIP [T9] [2026] - [Diario - 18-12-2026].mkv"
     model = OptionalTitleModel()
-    suggestion = model.suggest(
-        "Gran Hermano VIP [T9] [2026] - [Diario - 18-12-2026].mkv"
-    )
+    suggestion = model.suggest(filename)
     assert suggestion is not None
     assert suggestion["title"] == "Gran Hermano VIP"
     assert suggestion["collection_type"] == "series"
+
+    item = identify("/videos/" + filename, aliases=_aliases())
+    assert item.title == "Gran Hermano VIP"
+    assert item.collection_type == "series"
+    assert item.season == 9
+    assert item.episode is None
+    assert item.status == "review"
 
 
 def test_ao_ashi_accidental_season_alias_is_corrected():
