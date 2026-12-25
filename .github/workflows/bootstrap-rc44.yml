@@ -1,4 +1,4 @@
-name: MediaRename RC4.8 CI y empaquetado Windows
+name: MediaRename RC5 CI y empaquetado Windows
 on:
   workflow_dispatch:
   push:
@@ -31,6 +31,15 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+      - name: Set up Rust stable
+        uses: dtolnay/rust-toolchain@stable
+      - name: Test and build optional Rust engine
+        run: |
+          cargo test --manifest-path rust/mediarename_engine/Cargo.toml
+          python -m pip install maturin
+          maturin build --release --features extension-module --manifest-path rust/mediarename_engine/Cargo.toml --interpreter python
+          python -c "import glob,subprocess,sys; wheels=glob.glob(r'rust/mediarename_engine/target/wheels/*.whl'); assert wheels; subprocess.check_call([sys.executable,'-m','pip','install','--force-reinstall',wheels[-1]])"
+          python -c "import mediarename_native; print(mediarename_native.normalize_text('BÉYBLADEEEE X'))"
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
@@ -59,10 +68,16 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Set up Rust stable
+        uses: dtolnay/rust-toolchain@stable
       - name: Install application and packager
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt pyinstaller
+          python -m pip install -r requirements.txt pyinstaller maturin
+      - name: Build native Rust extension for the portable app
+        run: |
+          maturin build --release --features extension-module --manifest-path rust/mediarename_engine/Cargo.toml --interpreter python
+          python -c "import glob,subprocess,sys; wheels=glob.glob(r'rust/mediarename_engine/target/wheels/*.whl'); assert wheels; subprocess.check_call([sys.executable,'-m','pip','install','--force-reinstall',wheels[-1]])"
       - name: Build portable folder
         shell: cmd
         run: |
