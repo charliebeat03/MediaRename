@@ -1,5 +1,6 @@
 """Smoke tests for the RC4.4 animated progress UI."""
 import os
+import pytest
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 from PyQt5.QtWidgets import QApplication
@@ -9,6 +10,8 @@ _APP = None
 
 def _app():
     global _APP
+    if os.environ.get("MEDIARENAME_CI_HEADLESS") == "1":
+        pytest.skip("Los smoke tests de animación Qt requieren escritorio interactivo.")
     if _APP is None:
         _APP = QApplication.instance() or QApplication([])
     return _APP
