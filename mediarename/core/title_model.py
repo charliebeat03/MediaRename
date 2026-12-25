@@ -31,6 +31,7 @@ _SEED = (
 _SEED_EXTRA = (
     ("Zombie Sagashitemasu", "series", ("zombie sagashitemasu",)),
     ("Ao no Hako", "series", ("ao no hako",)),
+    ("Ao Ashi", "series", ("ao ashi", "ao ashi season")),
     ("Aoki Denshou Welsh & Shedar", "series", ("aoki denshou welsh shedar",)),
     ("Azur Lane Bisoku Zenshin! Ni!!", "series", ("azur lane bisoku zenshin ni",)),
     ("Battle Spirits Re: Zekkai no Kuu", "series", ("battle spirits re zekkai no kuu",)),
