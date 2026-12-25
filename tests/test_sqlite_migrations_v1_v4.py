@@ -271,7 +271,7 @@ def _create_snapshot(path, version):
 
 
 @pytest.mark.parametrize("legacy_version", [1, 2, 3, 4])
-def test_v1_to_v4_snapshots_upgrade_to_v6_without_losing_user_data(
+def test_v1_to_v4_snapshots_upgrade_to_v7_without_losing_user_data(
     tmp_path, legacy_version
 ):
     path = tmp_path / f"legacy-v{legacy_version}.sqlite"
@@ -279,7 +279,7 @@ def test_v1_to_v4_snapshots_upgrade_to_v6_without_losing_user_data(
 
     db = Database(path)
     with db.connect() as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 7
         assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
 
@@ -355,6 +355,8 @@ def test_v1_to_v4_snapshots_upgrade_to_v6_without_losing_user_data(
             "ix_file_operations_status",
             "ix_file_operations_media",
             "ix_operation_history_operation",
+            "ix_learned_rules_type_id",
+            "ix_pending_review_media",
         } <= indexes
 
     # La segunda apertura no debe duplicar filas ni volver a cambiar datos.
@@ -441,7 +443,7 @@ def test_legacy_csharp_v2_rows_survive_v3_and_v4_migrations(tmp_path):
 
     db = Database(path)
     with db.connect() as upgraded:
-        assert upgraded.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert upgraded.execute("PRAGMA user_version").fetchone()[0] == 7
         assert upgraded.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         assert upgraded.execute("PRAGMA foreign_key_check").fetchall() == []
         assert upgraded.execute(
