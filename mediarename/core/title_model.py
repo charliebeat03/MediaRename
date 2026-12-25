@@ -25,10 +25,95 @@ _SEED = (
     ("Café con aroma de mujer", "novel", ("cafe con aroma de mujer",)),
 )
 
+
+# Catálogo local ampliado a partir de nombres reales aportados para la regresión.
+# Los realities se modelan como series, tal como solicita el flujo del producto.
+_SEED_EXTRA = (
+    ("Zombie Sagashitemasu", "series", ("zombie sagashitemasu",)),
+    ("Ao no Hako", "series", ("ao no hako",)),
+    ("Aoki Denshou Welsh & Shedar", "series", ("aoki denshou welsh shedar",)),
+    ("Azur Lane Bisoku Zenshin! Ni!!", "series", ("azur lane bisoku zenshin ni",)),
+    ("Battle Spirits Re: Zekkai no Kuu", "series", ("battle spirits re zekkai no kuu",)),
+    ("Beyblade X", "series", ("beyblade x", "be yyyblaaadeeesitosssxxxx")),
+    ("Black Clover", "series", ("black clover",)),
+    ("Black Torch", "series", ("black torch", "blaaaackkktorrrchesitovsewsss")),
+    ("Bleach Sennen Kessen-hen Kashin-tan", "series", ("bleach sennen kessen hen kashin tan", "bleeeacchhhsennennekeessenhenkashintansss")),
+    ("Chitose-kun wa Ramune Bin no Naka", "series", ("chitose kun wa ramune bin no naka",)),
+    ("Choujun! Choujou-senpai", "series", ("choujun choujou senpai",)),
+    ("Clevatess II: Majuu no Ou to Itsuwari no Yuusha Denshou", "series", ("clevatess ii majuu no ou to itsuwari no yuusha denshou",)),
+    ("Demons' Crest", "series", ("demons crest",)),
+    ("Hokuto no Ken Kenougun Zako-tachi no Banka", "series", ("hokuto no ken kenougun zako tachi no banka",)),
+    ("Ranma ½", "series", ("ranma 1/2", "ranma")),
+    ("Tank Chair", "series", ("tank chair",)),
+    ("Toaru Anbu no Item", "series", ("toaru anbu no item",)),
+    ("Tokyo Revengers", "series", ("tokyo revengers",)),
+    ("Tougen Anki", "series", ("tougen anki",)),
+    ("Uchi no Otouto-domo ga Sumimasen", "series", ("uchi no otouto domo ga sumimasen",)),
+    ("El Heredero El Llamado de Las Raices", "novel", ("el heredero el llamado de las raices",)),
+    ("El Beso del Escorpión", "novel", ("el beso del escorpion",)),
+    ("El Sueño de Esref", "novel", ("el sueno de esref",)),
+    ("El Valle de Los Lobos", "novel", ("el valle de los lobos",)),
+    ("En El Limbo Unidos Por El Destino", "novel", ("en el limbo unidos por el destino",)),
+    ("Engaño Traición", "novel", ("engano traicion", "engano traicion")),
+    ("Entre Aguas", "novel", ("entre aguas",)),
+    ("Gelin", "novel", ("gelin",)),
+    ("Gonul Dagi", "novel", ("gonuldagi", "gonul dagi")),
+    ("Guller ve Gunahlar", "novel", ("guller ve gunahlar",)),
+    ("Gunesin Dogdugu Yer", "novel", ("gunesin dogdugu yer",)),
+    ("Gunesli Gunler", "novel", ("gunesli gunler",)),
+    ("Karakuyu", "novel", ("karakuyu",)),
+    ("Kizilcik Serbeti", "novel", ("kizilcik serbeti",)),
+    ("La Agencia", "novel", ("la agencia",)),
+    ("La Baronesa", "novel", ("la baronesa",)),
+    ("La Era de Los Tulipanes", "novel", ("la era de los tulipanes",)),
+    ("La Impostora", "novel", ("la impostora",)),
+    ("La Novia", "novel", ("la novia",)),
+    ("La Vida Que Me Robaste", "novel", ("la vida que me robaste",)),
+    ("Melodias de Traicion", "novel", ("melodias de traicion",)),
+    ("Menekse", "novel", ("menekse",)),
+    ("Muhtemel Ask", "novel", ("muhtemel ask",)),
+    ("Niño", "novel", ("nino",)),
+    ("Petalos Rojos", "novel", ("petalos rojos",)),
+    ("Prisionera del Amor", "novel", ("prisionera del amor",)),
+    ("Prohibida Obsesion", "novel", ("prohibida obsesion",)),
+    ("Reunion de Superados", "novel", ("reunion de superados",)),
+    ("Sabor A Ti", "novel", ("sabor a ti",)),
+    ("Sevdigim Sensin", "novel", ("sevdigim sensin",)),
+    ("Tasacak Bu Deniz", "novel", ("tasacak bu deniz",)),
+    ("Valle Salvaje", "novel", ("valle salvaje",)),
+    ("Gran Hermano VIP", "series", ("gran hermano vip",)),
+    ("El Rastro del Estafador", "series", ("el rastro del estafador",)),
+    ("Hitster El Juego de Los Grandes Exitos", "series", ("hitster el juego de los grandes exitos",)),
+    ("Krypto Resuelve la Situacion", "series", ("krypto resuelve la situacion",)),
+    ("La Edad Dorada", "series", ("la edad dorada",)),
+    ("La Granja VIP", "series", ("la granja vip",)),
+    ("La Isla de Las Tentaciones", "series", ("la isla de las tentaciones",)),
+    ("La Unica Mujer", "series", ("la unica mujer",)),
+    ("Lisbon Noir", "series", ("lisbon noir",)),
+    ("LOL Si Te Ries Pierdes", "series", ("lol si te ries pierdes",)),
+    ("Los Simpson", "series", ("los simpson",)),
+    ("Mao", "series", ("mao",)),
+    ("Maxton Hall Un Mundo Entre Nosotros", "series", ("maxton hall un mundo entre nosotros",)),
+    ("P Valley", "series", ("p valley",)),
+    ("Oobah Timando por un Mundo Mejor", "series", ("oobah timando por un mundo mejor",)),
+    ("Reasonable Doubt", "series", ("reasonable doubt",)),
+    ("Reina Reina y Reina", "series", ("reina reina y reina",)),
+    ("Sacred Jewel", "series", ("sacred jewel",)),
+    ("Secreto Millonario", "series", ("secreto millonario",)),
+    ("Si Lo Digo", "series", ("si lo digo",)),
+    ("Sin Señal", "series", ("sin senal",)),
+    ("Sinfonia en Azul", "series", ("sinfonia en azul",)),
+    ("The Paper", "series", ("the paper",)),
+    ("Volverias Con Tu Ex", "series", ("volverias con tu ex",)),
+    ("Yo Si Me La Creo", "series", ("yo si me la creo",)),
+)
+_SEED = _SEED + _SEED_EXTRA
+
 def _plain(value: str) -> str:
     value = unicodedata.normalize("NFKD", str(value or ""))
     value = "".join(char for char in value if not unicodedata.combining(char))
-    return re.sub(r"[^a-z0-9]+", " ", value.casefold()).strip()
+    value = re.sub(r"(.)\\1+", r"\\1", value.casefold())
+    return re.sub(r"[^a-z0-9]+", " ", value).strip()
 
 class OptionalTitleModel:
     """Clasificador ligero de similitud con aprendizaje incremental local."""
@@ -51,6 +136,26 @@ class OptionalTitleModel:
             record = (alias_key, title, kind)
             if record not in self.examples:
                 self.examples.append(record)
+
+    def alias_details(self) -> dict[str, tuple[str, str]]:
+        """Catálogo semilla + aprendizaje local, sin aplicar alias ambiguos."""
+        from mediarename.core.identification import normalize_collection_name
+        candidates: dict[str, set[tuple[str, str]]] = {}
+        for title, kind, aliases in _SEED:
+            for alias in (title, *aliases):
+                key = normalize_collection_name(alias)
+                if key:
+                    candidates.setdefault(key, set()).add((title, kind))
+        result = {key: next(iter(values)) for key, values in candidates.items() if len(values) == 1}
+        if self.database is not None:
+            try:
+                result.update(self.database.get_confirmed_alias_details())
+            except Exception:
+                pass
+        # Corrección explícita solicitada: el alias accidental no debe perpetuar
+        # una colección llamada "Ao Ashi Season".
+        result[normalize_collection_name("Ao Ashi Season")] = ("Ao Ashi", "series")
+        return result
 
     def _load_local_learning(self):
         if self.database is None:
