@@ -1,13 +1,27 @@
 # Estado técnico de MediaRename
 
 ## Versión candidata
-- Metadatos del paquete: `1.0.0rc4.post1` (RC4.4.1).
+- Metadatos del paquete: 1.0.0rc5.post0 (RC5.0).
 
 ## Base de trabajo
-- Base funcional: MediaRename RC4.4, extraída desde `MediaRename_RC4_4_bibliotecas_organizadas.zip`.
-- Rama de integración: `work/rc44-bootstrap`.
-- La rama `main` se conserva intacta hasta cerrar la validación.
-- El ZIP se valida y se extrae en la rama de trabajo; la copia comprimida se elimina únicamente después de verificar el CRC y las rutas internas.
+- Rama activa: fix/rc5-recognition-and-learning.
+- La rama main permanece intacta; la entrega se prepara mediante Pull Request después de validar CI.
+- La interfaz continúa en PyQt5. El motor de normalización Rust es opcional y dispone de fallback Python.
+
+## Cambios aplicados en RC5.0
+- Catálogo semilla ampliado con anime, series, realities y novelas aportados en la solicitud.
+- Limpieza de sufijos JkAnime, idiomas y etiquetas finales antes de analizar episodios.
+- Reconocimiento de temporadas ordinales y números finales únicamente cuando existe alias tipado exacto.
+- Nombres con repeticiones artificiales de letras normalizados para comparación.
+- Revisión inmediata de los pendientes del mismo escaneo tras confirmar una corrección.
+- Corrección y fusión de la colección accidental Ao Ashi Season durante la migración.
+- SQLite pasa al esquema 7, crea copia .pre-v7.bak y añade índices de consulta.
+- Motor nativo Rust/PyO3 probado en CI y preparado para el paquete portable.
+
+## Validación
+- La compilación del motor Rust ya pasó en Ubuntu y Windows en ejecuciones preliminares.
+- La suite Python y el empaquetado portable están pendientes de la última ejecución CI.
+- No se integra a main hasta que los trabajos CI estén verdes.
 
 ## Funcionalidades RC4.4 que deben preservarse
 - Interfaz PyQt5 de escritorio.
