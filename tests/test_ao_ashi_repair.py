@@ -1,3 +1,5 @@
+import sqlite3
+
 from mediarename.data.database import Database
 
 
@@ -77,6 +79,13 @@ def test_ao_ashi_wrong_collection_merges_into_existing_collection(tmp_path):
     assert upgraded.get_confirmed_alias_details()["ao ashi season"] == (
         "Ao Ashi", "series"
     )
+    backup_path = path.with_name(path.name + ".pre-v7.bak")
+    assert backup_path.is_file()
+    with sqlite3.connect(backup_path) as backup:
+        assert backup.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert backup.execute(
+            "SELECT title FROM collections WHERE id=?", (wrong_id,)
+        ).fetchone()[0] == "Ao Ashi Season"
 
 
 def test_ao_ashi_wrong_collection_is_renamed_when_no_canonical_row_exists(tmp_path):
