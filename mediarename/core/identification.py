@@ -356,13 +356,13 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
         reasons.append('El marcador E## puede ser ambiguo según el proveedor.')
 
     confidence = primary['score']
-    if primary['episode'] <= 0:
+    if primary['episode'] is not None and primary['episode'] <= 0:
         reasons.append('El número de episodio/capítulo debe ser mayor que cero.')
         confidence = min(confidence, 69)
     if conflicting or not title:
         confidence = min(confidence, 69)
     collection_type = primary['kind']
-    status = 'auto_candidate' if confidence >= 90 and title and collection_type != 'unknown' and not conflicting else 'review'
+    status = 'auto_candidate' if primary['episode'] is not None and confidence >= 90 and title and collection_type != 'unknown' and not conflicting else 'review'
 
     # Alias explícito previamente confirmado: solo reemplaza una coincidencia
     # exacta normalizada, nunca un título parecido.
