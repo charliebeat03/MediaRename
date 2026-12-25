@@ -157,7 +157,7 @@ class OrganizeWorker(QThread):
             preliminary={}
             for index, video in enumerate(result.videos, 1):
                 if self.cancel_event.is_set(): raise ScanCancelled()
-                preliminary[video.full_path] = identify(video.full_path)
+                preliminary[video.full_path] = identify(video.full_path, aliases=aliases)
                 if index % 1000 == 0:
                     self.progress.emit(30, f'Preparando contexto… {index:,}/{len(result.videos):,}')
             by_parent={}
