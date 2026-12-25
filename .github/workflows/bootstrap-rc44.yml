@@ -52,9 +52,12 @@ jobs:
         if: runner.os == 'Windows'
         env:
           MEDIARENAME_CI_WINDOWS: "1"
+          QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q -k "not stress_scan_50000_video_metadata_files"
       - name: Run automated regression suite (Linux)
         if: runner.os != 'Windows'
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q
 
   package-windows:
