@@ -22,6 +22,8 @@ class _DialogDatabase:
 
 @pytest.fixture(scope="module")
 def qapp():
+    if os.environ.get("MEDIARENAME_CI_HEADLESS") == "1":
+        pytest.skip("Los widgets completos requieren una sesión de escritorio; CI valida la geometría sin renderizar Qt.")
     return QApplication.instance() or QApplication([])
 
 
