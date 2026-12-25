@@ -85,8 +85,8 @@ class ReviewDialog(QDialog):
         season_row.addWidget(self.season_spin)
         season_row.addStretch()
         self.episode_spin = QSpinBox()
-        self.episode_spin.setRange(1, 9999)
-        self.episode_spin.setValue(1)
+        self.episode_spin.setRange(0, 9999)
+        self.episode_spin.setValue(0)
         self.alias_edit = QLineEdit()
         self.alias_edit.setPlaceholderText("Opcional. Ejemplo: BNS o nombre alternativo")
         self.alias_edit.setToolTip(
@@ -97,7 +97,7 @@ class ReviewDialog(QDialog):
         form.addRow("Nombre correcto de la producción:", self.title_edit)
         form.addRow("¿Qué tipo de contenido es?:", self.type_combo)
         form.addRow("Temporada:", season_row)
-        form.addRow("Número de episodio o capítulo:", self.episode_spin)
+        form.addRow("Episodio/capítulo (0 = no detectado):", self.episode_spin)
         form.addRow("Alias para aprender (opcional):", self.alias_edit)
         content_layout.addWidget(group)
 
@@ -105,7 +105,8 @@ class ReviewDialog(QDialog):
             "Ejemplo: para «Banshee 3x09.mkv», escribe Banshee, elige Serie, "
             "temporada 3 y episodio 9. Para una novela, selecciona Novela y no "
             "necesitas indicar temporada. Al confirmar, MediaRename guarda la "
-            "corrección y la reutiliza como ejemplo de aprendizaje local. No necesitas "
+            "corrección y la reutiliza como ejemplo de aprendizaje local. Si aparece 0, "
+            "no se detectó el número: introdúcelo antes de confirmar. No necesitas "
             "rellenar Alias para que aprenda: MediaRename guarda automáticamente el título "
             "extraído del nombre original. Usa Alias solo si quieres añadir otra forma de "
             "escribir la misma producción."
@@ -190,7 +191,7 @@ class ReviewDialog(QDialog):
         season = row.get("season_number")
         self.season_check.setChecked(season is not None)
         self.season_spin.setValue(max(1, season or 1))
-        self.episode_spin.setValue(max(1, row.get("episode_number") or 1))
+        self.episode_spin.setValue(max(0, row.get("episode_number") or 0))
         self._sync_type()
 
     def _confirm(self):
@@ -202,6 +203,14 @@ class ReviewDialog(QDialog):
         if not title:
             QMessageBox.information(self, "Falta el título", "Escribe el nombre correcto de la serie o novela.")
             self.title_edit.setFocus()
+            return
+        if self.episode_spin.value() < 1:
+            QMessageBox.warning(
+                self,
+                "Falta el episodio o capítulo",
+                "MediaRename no detectó un número válido. Introduce el episodio o capítulo correcto antes de confirmar.",
+            )
+            self.episode_spin.setFocus()
             return
         try:
             self.database.resolve_review(
