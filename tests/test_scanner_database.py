@@ -19,7 +19,7 @@ def test_database_migrations_and_scan(tmp_path):
     job = db.start_scan(str(tmp_path), str(tmp_path))
     db.finish_scan(job, 0, 'completed')
     with db.connect() as conn:
-        assert conn.execute('PRAGMA user_version').fetchone()[0] == 6
+        assert conn.execute('PRAGMA user_version').fetchone()[0] == 7
         assert conn.execute('SELECT status FROM scan_jobs WHERE id=?', (job,)).fetchone()['status'] == 'completed'
         tables = {row['name'] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     required = {'collections','seasons','media_files','aliases','learned_rules','scan_jobs','identification_results','review_items','missing_episodes','expected_episodes','file_operations','operation_history','app_settings'}
@@ -52,7 +52,7 @@ def test_database_migrates_legacy_v2_shape(tmp_path):
     conn.close()
     db = Database(db_path)
     with db.connect() as upgraded:
-        assert upgraded.execute('PRAGMA user_version').fetchone()[0] == 6
+        assert upgraded.execute('PRAGMA user_version').fetchone()[0] == 7
         tables = {r['name'] for r in upgraded.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         assert {'aliases','learned_rules','identification_results','expected_episodes','missing_episodes'} <= tables
 
