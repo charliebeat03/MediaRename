@@ -43,6 +43,19 @@ class Database:
                     'Actualiza MediaRename antes de abrir esta base. '
                     'No se han modificado sus datos.'
                 )
+            if 0 < version < SCHEMA_VERSION:
+                backup_path = self.path.with_name(
+                    f"{self.path.name}.pre-v{SCHEMA_VERSION}.bak"
+                )
+                if not backup_path.exists():
+                    temporary_backup = backup_path.with_name(backup_path.name + ".tmp")
+                    temporary_backup.unlink(missing_ok=True)
+                    backup = sqlite3.connect(temporary_backup)
+                    try:
+                        db.backup(backup)
+                    finally:
+                        backup.close()
+                    temporary_backup.replace(backup_path)
             db.execute('PRAGMA journal_mode=WAL')
             if version < 1:
                 db.executescript('''
