@@ -1,3 +1,15 @@
+## 1.0.0rc5.post0 — RC5.0 (reconocimiento, aprendizaje y motor Rust)
+
+- Amplía el catálogo semilla con los animes, series, realities y novelas indicados en la solicitud de correcciones.
+- Limpia etiquetas publicitarias de proveedores y reconoce formatos JkAnime, temporadas ordinales y episodios de realities.
+- Reconoce capítulos finales de novelas conocidas y mantiene los números ambiguos de títulos desconocidos en revisión.
+- Reduce repeticiones artificiales de letras y recupera los nombres canónicos de Beyblade X, Black Torch y Bleach Sennen Kessen-hen Kashin-tan.
+- Al confirmar una revisión, actualiza inmediatamente los demás archivos pendientes del mismo escaneo cuando una huella exacta aprendida los identifica.
+- Corrige la asociación accidental «Ao Ashi Season» → «Ao Ashi» sin eliminar el historial local.
+- Migra SQLite de AppData al esquema 7, con índices idempotentes para reglas aprendidas y pendientes de revisión.
+- Incorpora un normalizador nativo Rust opcional (PyO3) y conserva un fallback Python para desarrollo y equipos sin toolchain Rust.
+- La CI compila y prueba el motor Rust en Windows/Linux y lo integra en el paquete portable Windows.
+
 ## 1.0.0rc4.post8 — RC4.8 (cierre de auditorías y regresión final)
 
 - Amplía la regresión de identificación para formatos mixtos de temporada/capítulo, incluidos `SUITS 04T7`, `Banshee T3 006` y `Banshee 3-005`.
