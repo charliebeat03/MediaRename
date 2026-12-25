@@ -71,6 +71,8 @@ def test_stretched_provider_names_resolve_to_canonical_titles():
         ("be yyyblaaadeeesitosssxxxx-131.mkv", "Beyblade X", 131),
         ("blaaaackkktorrrchesitovsewsss-09.mkv", "Black Torch", 9),
         ("bleeeacchhhsennennekeessenhenkashintansss-06.mkv", "Bleach Sennen Kessen-hen Kashin-tan", 6),
+        ("buuuchiigireereijouuwahoufokuchikaraksss-08.mkv", "Buchigire Reijou wa Houfuku wo Chikaimashita", 8),
+        ("deeegaaaraaashiiiouuujiionimevsss-08.avi", "Saikyou Degarashi Ouji no Anyaku Teii Arasoi", 8),
     ]
     model = OptionalTitleModel()
     for filename, title, episode in cases:
