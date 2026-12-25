@@ -113,8 +113,91 @@ class Database:
                     ON learned_rules(rule_type, id);
                 CREATE INDEX IF NOT EXISTS ix_pending_review_media
                     ON review_items(status, media_file_id);
-                PRAGMA user_version=7;
                 ''')
+                self._repair_ao_ashi_collection(db)
+                db.execute('PRAGMA user_version=7')
+
+    @staticmethod
+    def _repair_ao_ashi_collection(db):
+        """Repara la colección creada por el alias accidental «Ao Ashi Season»."""
+        wrong_rows = db.execute(
+            """SELECT id FROM collections
+               WHERE normalized_title='ao ashi season' AND collection_type='series'"""
+        ).fetchall()
+        for wrong in wrong_rows:
+            old_id = int(wrong['id'])
+            correct = db.execute(
+                """SELECT id FROM collections
+                   WHERE normalized_title='ao ashi' AND collection_type='series'
+                   ORDER BY id LIMIT 1"""
+            ).fetchone()
+            if not correct:
+                db.execute(
+                    "UPDATE collections SET title='Ao Ashi', normalized_title='ao ashi' WHERE id=?",
+                    (old_id,),
+                )
+                continue
+
+            target_id = int(correct['id'])
+            # Reutiliza las temporadas existentes para no romper las referencias
+            # de archivos cuando ya existe una temporada equivalente.
+            old_seasons = db.execute(
+                "SELECT id, season_number FROM seasons WHERE collection_id=?",
+                (old_id,),
+            ).fetchall()
+            for old_season in old_seasons:
+                target_season = db.execute(
+                    "SELECT id FROM seasons WHERE collection_id=? AND season_number=?",
+                    (target_id, old_season['season_number']),
+                ).fetchone()
+                if target_season:
+                    db.execute(
+                        "UPDATE media_files SET season_id=? WHERE season_id=?",
+                        (target_season['id'], old_season['id']),
+                    )
+                    db.execute("DELETE FROM seasons WHERE id=?", (old_season['id'],))
+                else:
+                    db.execute(
+                        "UPDATE seasons SET collection_id=? WHERE id=?",
+                        (target_id, old_season['id']),
+                    )
+
+            db.execute(
+                "UPDATE media_files SET collection_id=? WHERE collection_id=?",
+                (target_id, old_id),
+            )
+            aliases = db.execute(
+                "SELECT alias, normalized_alias FROM aliases WHERE collection_id=?",
+                (old_id,),
+            ).fetchall()
+            for alias in aliases:
+                db.execute(
+                    """INSERT OR IGNORE INTO aliases(collection_id,alias,normalized_alias)
+                       VALUES(?,?,?)""",
+                    (target_id, alias['alias'], alias['normalized_alias']),
+                )
+            db.execute("DELETE FROM aliases WHERE collection_id=?", (old_id,))
+            db.execute(
+                "UPDATE learned_rules SET collection_id=? WHERE collection_id=?",
+                (target_id, old_id),
+            )
+            db.execute(
+                """INSERT OR IGNORE INTO expected_episodes(
+                       collection_id,season_number,expected_total
+                   ) SELECT ?,season_number,expected_total
+                     FROM expected_episodes WHERE collection_id=?""",
+                (target_id, old_id),
+            )
+            db.execute("DELETE FROM expected_episodes WHERE collection_id=?", (old_id,))
+            db.execute(
+                """INSERT OR IGNORE INTO missing_episodes(
+                       collection_id,season_number,episode_number,detected_at
+                   ) SELECT ?,season_number,episode_number,detected_at
+                     FROM missing_episodes WHERE collection_id=?""",
+                (target_id, old_id),
+            )
+            db.execute("DELETE FROM missing_episodes WHERE collection_id=?", (old_id,))
+            db.execute("DELETE FROM collections WHERE id=?", (old_id,))
 
     def save_confirmed_alias(self, collection_title: str, collection_type: str, alias: str) -> int:
         """Guarda un alias confirmado asociado a una colección, no globalmente."""
