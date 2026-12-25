@@ -31,7 +31,7 @@ Después de confirmar una revisión:
 
 - Esquema actual: SQLite user_version=7.
 - La migración es incremental e idempotente; no elimina ni reinicia la base de datos.
-- Antes de migrar una base existente se crea una copia mediarename.db.pre-v7.bak junto al archivo original. Si la copia no puede completarse, la migración no debe continuar.
+- Antes de migrar una base existente se crea una copia el mismo nombre más el sufijo .pre-v7.bak junto al archivo original. Si la copia no puede completarse, la migración no debe continuar.
 - Se crean índices para la consulta de reglas aprendidas y de revisiones pendientes.
 - La migración repara la colección Ao Ashi Season y preserva referencias de medios, temporadas, alias, reglas aprendidas, episodios esperados y episodios faltantes.
 - El alias histórico Ao Ashi Season queda asociado a la colección canónica Ao Ashi.
