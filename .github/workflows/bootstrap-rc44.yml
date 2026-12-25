@@ -1,4 +1,7 @@
 name: MediaRename RC5.0 CI y empaquetado Windows
+concurrency:
+  group: mediarename-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 on:
   workflow_dispatch:
   push:
