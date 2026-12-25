@@ -90,6 +90,27 @@ def test_stretched_provider_names_resolve_to_canonical_titles():
         assert suggestion["title"] == title
 
 
+def test_anime_arc_and_part_names_keep_their_canonical_series():
+    aliases = _aliases()
+    cases = [
+        ("Chitose-kun wa Ramune Bin no Naka Part 2 10 Sub Español Online gratis — JkAnime.mkv",
+         "Chitose-kun wa Ramune Bin no Naka", 10),
+        ("Tokyo Revengers- Santen Sensou-hen 12 Sub Español Online gratis — JkAnime.mkv",
+         "Tokyo Revengers", 12),
+        ("Tougen Anki- Nikko Kegon no Taki-hen 12 Sub Español Online gratis — JkAnime.mkv",
+         "Tougen Anki", 12),
+        ("Aoki Denshou Welsh & Shedar 4 Sub Español Online gratis — JkAnime_2.mkv",
+         "Aoki Denshou Welsh & Shedar", 4),
+        ("Azur Lane- Bisoku Zenshin! Ni!! 8 Sub Español Online gratis — JkAnime.mkv",
+         "Azur Lane Bisoku Zenshin! Ni!!", 8),
+    ]
+    for filename, title, episode in cases:
+        item = identify("/videos/" + filename, aliases=aliases)
+        assert item.title == title
+        assert item.collection_type == "series"
+        assert item.episode == episode
+
+
 def test_reality_gala_files_are_treated_as_series():
     aliases = _aliases()
     cases = [
