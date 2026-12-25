@@ -149,7 +149,11 @@ class OrganizeWorker(QThread):
                 lambda n:self.progress.emit(min(30,3+n//100),f'Analizando nombres… {n:,} elementos revisados'),
                 excluded)
             if self.cancel_event.is_set(): raise ScanCancelled()
-            aliases=self.db.get_confirmed_alias_details()
+            title_model = OptionalTitleModel(self.db)
+            # El catálogo semilla se combina con los alias locales. Los alias
+            # confirmados por el usuario tienen prioridad, salvo correcciones
+            # explícitas de errores conocidos como "Ao Ashi Season".
+            aliases = title_model.alias_details()
             preliminary={}
             for index, video in enumerate(result.videos, 1):
                 if self.cancel_event.is_set(): raise ScanCancelled()
@@ -172,7 +176,6 @@ class OrganizeWorker(QThread):
                 if index % 1000 == 0:
                     self.progress.emit(30, f'Preparando contexto… {index:,}/{len(result.videos):,}')
             pending=self.db.store_scan(job,result.videos,result.warnings,signatures,self.cancel_event); identified=[]; total=max(1,len(pending))
-            title_model = OptionalTitleModel(self.db)
             for i,v in enumerate(pending,1):
                 if self.cancel_event.is_set(): raise ScanCancelled()
                 parent_name,siblings=contexts[v.full_path]
