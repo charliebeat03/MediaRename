@@ -7,6 +7,13 @@ import re
 import unicodedata
 from difflib import SequenceMatcher
 from pathlib import Path
+
+try:
+    # El módulo se compila en CI para la distribución Windows. En desarrollo
+    # puede faltar: el normalizador Python conserva exactamente el fallback.
+    from mediarename_native import normalize_text as _native_normalize_text
+except ImportError:
+    _native_normalize_text = None
 from mediarename.core.identification import extract_title_candidate
 from mediarename.core.learned_patterns import apply_pattern, decode_pattern
 
@@ -111,6 +118,8 @@ _SEED_EXTRA = (
 _SEED = _SEED + _SEED_EXTRA
 
 def _plain(value: str) -> str:
+    if _native_normalize_text is not None:
+        return _native_normalize_text(str(value or ""))
     value = unicodedata.normalize("NFKD", str(value or ""))
     value = "".join(char for char in value if not unicodedata.combining(char))
     value = re.sub(r"(.)\1+", r"\1", value.casefold())
