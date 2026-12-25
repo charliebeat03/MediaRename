@@ -58,4 +58,4 @@ Las regresiones nuevas cubren:
 - Actualización de pendientes tras aprender una corrección.
 - Reparación/fusión de Ao Ashi en migración y copia previa de AppData.
 
-Los nombres buuuchiigireereijouuwahoufokuchikaraksss-08 y deeegaaaraaashiiiouuujiionimevsss-08 no incluyen un título canónico confirmado en el material recibido. Se procesan con normalización y sugerencias, pero no se fija un nombre inventado; si no hay coincidencia segura, quedan para revisión.
+Los dos nombres muy deformados adicionales se asocian al anime Buchigire Reijou wa Houfuku wo Chikaimashita y a Saikyou Degarashi Ouji no Anyaku Teii Arasoi, respectivamente. Se conservan también sus formas ruidosas como alias de catálogo para futuras coincidencias.
