@@ -2,7 +2,7 @@
 from mediarename.data.database import Database
 
 
-def test_rc45_database_upgrade_to_v6_preserves_user_data(tmp_path):
+def test_rc45_database_upgrade_to_v7_preserves_user_data(tmp_path):
     db_path = tmp_path / "legacy-rc45.sqlite"
     db = Database(db_path)
 
@@ -81,7 +81,7 @@ def test_rc45_database_upgrade_to_v6_preserves_user_data(tmp_path):
     )
 
     with upgraded.connect() as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 7
         assert conn.execute(
             "SELECT COUNT(*) FROM media_files WHERE id=?", (media_id,)
         ).fetchone()[0] == 1
@@ -114,6 +114,8 @@ def test_rc45_database_upgrade_to_v6_preserves_user_data(tmp_path):
             "ix_file_operations_status",
             "ix_file_operations_media",
             "ix_operation_history_operation",
+            "ix_learned_rules_type_id",
+            "ix_pending_review_media",
         } <= indexes
 
     # Reabrir una segunda vez no debe duplicar ni alterar registros.
