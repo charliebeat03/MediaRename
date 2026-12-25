@@ -46,6 +46,8 @@ _SEED_EXTRA = (
     ("Black Clover", "series", ("black clover",)),
     ("Black Torch", "series", ("black torch", "blaaaackkktorrrchesitovsewsss")),
     ("Bleach Sennen Kessen-hen Kashin-tan", "series", ("bleach sennen kessen hen kashin tan", "bleeeacchhhsennennekeessenhenkashintansss")),
+    ("Buchigire Reijou wa Houfuku wo Chikaimashita", "series", ("buchigire reijou wa houfuku wo chikaimashita", "buuuchiigireereijouuwahoufokuchikaraksss")),
+    ("Saikyou Degarashi Ouji no Anyaku Teii Arasoi", "series", ("saikyou degarashi ouji no anyaku teii arasoi", "degarashi ouji", "deeegaaaraaashiiiouuujiionimevsss")),
     ("Chitose-kun wa Ramune Bin no Naka", "series", ("chitose kun wa ramune bin no naka",)),
     ("Choujun! Choujou-senpai", "series", ("choujun choujou senpai",)),
     ("Clevatess II: Majuu no Ou to Itsuwari no Yuusha Denshou", "series", ("clevatess ii majuu no ou to itsuwari no yuusha denshou",)),
