@@ -1,11 +1,11 @@
-"""Recuperación idempotente de una migración SQLite v5→v6 parcialmente aplicada."""
+"""Recuperación idempotente de una migración SQLite v5→v7 parcialmente aplicada."""
 
 import sqlite3
 
 from mediarename.data.database import Database
 
 
-def test_partial_v5_to_v6_migration_resumes_without_losing_data(tmp_path):
+def test_partial_v5_to_v7_migration_resumes_without_losing_data(tmp_path):
     path = tmp_path / "partially-migrated.sqlite"
     database = Database(path)
     database.save_setting("last_input_directory", "D:/Series/Entrada")
@@ -57,7 +57,7 @@ def test_partial_v5_to_v6_migration_resumes_without_losing_data(tmp_path):
     # La reapertura debe completar solo los índices que faltan.
     recovered = Database(path)
     with recovered.connect() as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 7
         indexes = {
             row["name"]
             for row in conn.execute(
@@ -68,6 +68,8 @@ def test_partial_v5_to_v6_migration_resumes_without_losing_data(tmp_path):
             "ix_file_operations_status",
             "ix_file_operations_media",
             "ix_operation_history_operation",
+            "ix_learned_rules_type_id",
+            "ix_pending_review_media",
         } <= indexes
 
         assert conn.execute(
@@ -104,4 +106,4 @@ def test_partial_v5_to_v6_migration_resumes_without_losing_data(tmp_path):
         assert conn.execute("SELECT COUNT(*) FROM media_files").fetchone()[0] == 1
         assert conn.execute("SELECT COUNT(*) FROM file_operations").fetchone()[0] == 1
         assert conn.execute("SELECT COUNT(*) FROM operation_history").fetchone()[0] == 1
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 7
