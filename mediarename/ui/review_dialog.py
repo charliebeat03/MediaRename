@@ -8,6 +8,7 @@ from PyQt5.QtWidgets import (
     QVBoxLayout, QWidget, QFrame,
 )
 from mediarename.ui.dialog_layout import fit_dialog_to_screen
+from mediarename.core.review_learning import refresh_pending_reviews
 
 
 class ReviewDialog(QDialog):
@@ -211,6 +212,9 @@ class ReviewDialog(QDialog):
                 episode=self.episode_spin.value(),
                 save_alias=self.alias_edit.text(),
             )
+            # El modelo se reconstruye desde SQLite y reevalúa los demás
+            # archivos del mismo escaneo inmediatamente, sin reiniciar.
+            refresh_pending_reviews(self.database, media_id=row["media_id"])
             self.reload()
         except Exception as exc:
             QMessageBox.warning(self, "No se pudo guardar la corrección", str(exc))
