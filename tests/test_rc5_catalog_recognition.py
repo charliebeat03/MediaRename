@@ -37,6 +37,14 @@ def test_known_novel_with_trailing_number_is_identified_as_chapter():
     assert item.episode == 599
     assert item.status == "auto_candidate"
 
+    final_chapter = identify(
+        "/videos/Prisionera del Amor - 081 [FINAL].mp4", aliases=_aliases()
+    )
+    assert final_chapter.title == "Prisionera del Amor"
+    assert final_chapter.collection_type == "novel"
+    assert final_chapter.episode == 81
+    assert final_chapter.status == "auto_candidate"
+
 
 def test_unknown_bare_number_remains_unidentified():
     item = identify("/videos/Una producción desconocida - 0599.mp4", aliases=_aliases())
@@ -98,6 +106,16 @@ def test_reality_gala_files_are_treated_as_series():
     assert no_season.episode == 1
     assert no_season.season is None
     assert no_season.status == "review"
+
+
+def test_reality_daily_filename_suggests_series_without_inventing_episode():
+    model = OptionalTitleModel()
+    suggestion = model.suggest(
+        "Gran Hermano VIP [T9] [2026] - [Diario - 18-12-2026].mkv"
+    )
+    assert suggestion is not None
+    assert suggestion["title"] == "Gran Hermano VIP"
+    assert suggestion["collection_type"] == "series"
 
 
 def test_ao_ashi_accidental_season_alias_is_corrected():
