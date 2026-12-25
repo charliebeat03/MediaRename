@@ -11,7 +11,7 @@
 
 1. Anime y reality se clasifican como series; las novelas se clasifican como novel.
 2. Un capítulo final sin etiqueta solo se interpreta si el título coincide con un alias tipado del catálogo o del aprendizaje local. Un número final desconocido no se inventa como capítulo.
-3. Si una serie tiene episodio pero no contiene temporada ni carpeta de temporada, se conserva el título y episodio, pero permanece en revisión. No se inventa una temporada.
+3. Si una serie tiene episodio pero no contiene temporada ni carpeta de temporada, se conserva el título y episodio, pero permanece en revisión. No se inventa una temporada. En un diario de reality se conserva la temporada T9, pero la fecha no se convierte en episodio.
 4. Las coincidencias exactas de huellas aprendidas pueden resolver otros archivos del mismo escaneo. Una sugerencia de similitud permanece en revisión y no habilita movimientos.
 5. Las etiquetas de proveedor y de idioma/calidad se eliminan antes de extraer el título.
 6. Las repeticiones artificiales de letras se reducen a una sola letra para comparar; el nombre original del archivo no se modifica hasta que la identificación y la organización estén confirmadas.
