@@ -8,7 +8,7 @@
 - Normaliza nombres con letras repetidas artificialmente y propone su título canónico, por ejemplo Beyblade X y Black Torch.
 - Después de guardar una corrección, reevalúa los demás pendientes del mismo escaneo sin cerrar ni reiniciar la aplicación.
 - Corrige el alias accidental «Ao Ashi Season» para que vuelva a reconocerse como «Ao Ashi».
-- Migra las bases SQLite de AppData al esquema 7 mediante índices idempotentes, conservando historial, alias, preferencias y aprendizajes.
+- Migra las bases SQLite de AppData al esquema 7, crea una copia .pre-v7.bak antes de modificar datos y conserva historial, alias, preferencias y aprendizajes.
 - Añade un motor opcional de normalización en Rust. El código Python y PyQt5 sigue funcionando como fallback cuando el módulo nativo no está disponible.
 
 ## Comportamiento conservador
