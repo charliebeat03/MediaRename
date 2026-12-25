@@ -1,5 +1,3 @@
-# MediaRename 1.0.0 RC4.8
-
 # MediaRename 1.0.0 RC5.0
 
 ## Novedades de RC5.0
