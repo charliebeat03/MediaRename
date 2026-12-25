@@ -127,6 +127,29 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
     name = NOISE.sub(lambda match: ' ' * len(match.group()), _strip_provider_tail(_effective_stem(path_obj))).rstrip()
     name = re.sub(r'^\s*#+\s*', '', name)
 
+    # Los diarios de reality incluyen una fecha, no un número de episodio.
+    # Esta detección temprana evita que el día/mes/año active patrones genéricos.
+    diario = re.search(
+        r'(?i)\[T(?P<season>\d{1,2})\].*?\[Diario\s*[-:]\s*\d{1,2}[-_.]\d{1,2}[-_.]\d{4}\]',
+        name,
+    )
+    if diario:
+        title = extract_title_candidate(str(path))
+        alias_value = (aliases or {}).get(normalize_collection_name(title))
+        if alias_value:
+            if isinstance(alias_value, tuple):
+                title, alias_type = alias_value
+                if alias_type != 'series':
+                    title = extract_title_candidate(str(path))
+            else:
+                title = alias_value
+        return Identification(
+            path, title, int(diario.group('season')), None, 'series',
+            'reality_diario_date', 90, 'review',
+            ('El archivo contiene la fecha de un diario, no un episodio explícito; requiere confirmación.',
+            ),
+        )
+
     # Formato ya organizado por MediaRename: 03-Título T1.
     canonical = re.match(r'(?i)^(?P<episode>\d{1,4})\s*[-_.]\s*(?P<title>.+?)\s+(?:T|temporada|season)\s*0*(?P<season>\d{1,2})$', name.strip())
     if canonical:
