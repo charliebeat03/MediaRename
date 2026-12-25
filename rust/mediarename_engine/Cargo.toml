@@ -8,6 +8,9 @@ publish = false
 name = "mediarename_native"
 crate-type = ["cdylib"]
 
+[features]
+extension-module = ["pyo3/extension-module"]
+
 [dependencies]
-pyo3 = { version = "0.23", features = ["extension-module"] }
+pyo3 = "0.23"
 unicode-normalization = "0.1"
