@@ -112,7 +112,7 @@ _SEED = _SEED + _SEED_EXTRA
 def _plain(value: str) -> str:
     value = unicodedata.normalize("NFKD", str(value or ""))
     value = "".join(char for char in value if not unicodedata.combining(char))
-    value = re.sub(r"(.)\\1+", r"\\1", value.casefold())
+    value = re.sub(r"(.)\1+", r"\1", value.casefold())
     return re.sub(r"[^a-z0-9]+", " ", value).strip()
 
 class OptionalTitleModel:
@@ -132,6 +132,8 @@ class OptionalTitleModel:
     def _add(self, alias: str, title: str, kind: str):
         alias_key = _plain(alias)
         title = str(title or "").strip()
+        if _plain(title) == _plain("Ao Ashi Season"):
+            title = "Ao Ashi"
         if alias_key and title and kind in {"series", "novel"}:
             record = (alias_key, title, kind)
             if record not in self.examples:
