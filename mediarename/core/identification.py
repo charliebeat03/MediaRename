@@ -28,7 +28,9 @@ PROVIDER_TAIL = re.compile(
 def _strip_provider_tail(value: str) -> str:
     """Retira colas publicitarias y etiquetas técnicas finales conocidas."""
     value = PROVIDER_TAIL.sub('', value).strip()
-    value = re.sub(r'(?i)\s*\[(?:FINAL|Esp|LAT|Dual\s+A)\]\s*
+    value = re.sub(r'(?i)\s*\[(?:FINAL|Esp|LAT|Dual\s+A)\]\s*', '', value)
+    return value.strip()
+
 
 SEPARATORS = re.compile(r'[._]+')
 MULTISPACE = re.compile(r'\s{2,}')
