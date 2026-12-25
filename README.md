@@ -49,7 +49,7 @@ Organizador de vídeos de **series y novelas** para Windows 10/11. Analiza los n
 2. En **Guardar en**, selecciona dónde quieres organizar la biblioteca. Si lo dejas vacío, se utiliza la carpeta de origen.
 3. Pulsa **Organizar mi biblioteca**.
 4. Revisa el resumen y abre **MediaRename Revisar** si hay nombres que necesitan confirmación.
-5. Confirma el título, tipo, temporada y episodio/capítulo. En el próximo análisis el modelo local podrá reutilizar el título y, además, aprender la estructura numérica del formato que acabas de confirmar, tanto en series como en novelas.
+5. Confirma el título, tipo, temporada y episodio/capítulo. Al guardar, MediaRename reevalúa los demás pendientes del mismo escaneo y conserva el patrón para futuras sesiones, tanto en series como en novelas.
 
 ### Ejemplo
 
@@ -81,7 +81,7 @@ El componente `mediarename/core/title_model.py` utiliza similitud de texto sobre
 - No es un modelo generativo ni consulta catálogos de Internet.
 - No conoce automáticamente todos los formatos del mundo. Aprende una estructura cuando confirmas un ejemplo y la reutiliza si otro nombre coincide exactamente con esa estructura.
 - Sus sugerencias siempre pasan por revisión cuando no existe una identificación determinista suficientemente segura.
-- El modelo nunca eleva por sí solo un elemento a movimiento automático.
+- Una sugerencia por similitud nunca autoriza un movimiento. Solo las identificaciones deterministas y los patrones estructurales exactos pueden producir candidatos automáticos.
 - La base de datos y el aprendizaje permanecen en el PC, en `%LOCALAPPDATA%\\MediaRename\\mediarename.db`.
 
 ## Seguridad de archivos
