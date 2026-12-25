@@ -18,6 +18,11 @@ def test_jkanime_provider_tail_and_ordinal_season_are_removed():
         "Ao no Hako", 2, 4, "series"
     )
     assert ao.status == "auto_candidate"
+    ao_suggestion = OptionalTitleModel().suggest(
+        "Ao no Hako Season 2 4 Sub Español Online gratis — JkAnime.avi"
+    )
+    assert ao_suggestion is not None
+    assert ao_suggestion["title"] == "Ao no Hako"
 
     black_clover = identify(
         "/videos/Black Clover 2nd Season 4 Sub Español Online gratis — JkAnime.mkv",
