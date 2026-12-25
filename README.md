@@ -1,12 +1,22 @@
 # MediaRename 1.0.0 RC4.8
 
-## Novedades de RC4.8
+# MediaRename 1.0.0 RC5.0
 
-- Cierre de auditorías de persistencia SQLite, recuperación segura y compatibilidad de migraciones históricas.
-- Mayor cobertura de identificación para formatos mixtos de temporada y capítulo, incluidos `SUITS 04T7`, `Banshee T3 006` y `Banshee 3-005`.
-- Corregido el reconocimiento de `Chapter` al combinarse con una temporada escrita por separado.
-- Se verifica que Volume/Vol/Tomo/Parte/Part/Libro/Book no se conviertan por sí solos en temporada o capítulo.
-- Los casos ambiguos continúan en revisión y no se mueven automáticamente.
+## Novedades de RC5.0
+
+- Amplía el catálogo local de anime, series, realities y novelas a partir de los nombres aportados para esta revisión.
+- Reconoce colas de proveedores como «Sub Español Online gratis — JkAnime», temporadas ordinales como «2nd Season» y formatos de realities con «Gala» o «Tentaciones Prive».
+- Las novelas conocidas pueden identificarse por un número final de capítulo, incluso con ceros iniciales. Un número aislado de una producción desconocida sigue sin interpretarse automáticamente.
+- Normaliza nombres con letras repetidas artificialmente y propone su título canónico, por ejemplo Beyblade X y Black Torch.
+- Después de guardar una corrección, reevalúa los demás pendientes del mismo escaneo sin cerrar ni reiniciar la aplicación.
+- Corrige el alias accidental «Ao Ashi Season» para que vuelva a reconocerse como «Ao Ashi».
+- Migra las bases SQLite de AppData al esquema 7 mediante índices idempotentes, conservando historial, alias, preferencias y aprendizajes.
+- Añade un motor opcional de normalización en Rust. El código Python y PyQt5 sigue funcionando como fallback cuando el módulo nativo no está disponible.
+
+## Comportamiento conservador
+
+Los animes y realities se clasifican como series. Si el archivo no incluye temporada, MediaRename identifica el título y episodio, pero lo mantiene en revisión para que no invente una temporada. Los patrones aprendidos exactos pueden resolver los demás archivos del mismo lote; las sugerencias por similitud nunca autorizan movimientos por sí solas.
+
 
 ## Novedades anteriores de RC4.5
 
