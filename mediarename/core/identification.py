@@ -234,6 +234,18 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
                 'kind': 'series' if season_value is not None else 'unknown',
             })
 
+    # En diarios de reality la fecha no es un número de episodio.
+    # Se conserva la temporada explícita y se deja el episodio para revisión.
+    reality_diario = re.compile(
+        r'(?i)(?<![a-z0-9])\[T(?P<season>\d{1,2})\].*?\[Diario\s*[-:]\s*\d{1,2}[-_.]\d{1,2}[-_.]\d{4}\]'
+    )
+    for match in reality_diario.finditer(name):
+        matches.append({
+            'name': 'reality_diario_date', 'start': match.start(), 'end': match.end(),
+            'season': int(match.group('season')), 'episode': None,
+            'score': 90, 'kind': 'series',
+        })
+
     # Temporadas ordinales en inglés: "Black Clover 2nd Season 4".
     ordinal_season_then_episode = re.compile(
         r'(?i)(?<![a-z0-9])0*(?P<season>\d{1,2})(?:st|nd|rd|th)\s+season\s*[-_. ]+\s*0*(?P<episode>\d{1,4})$'
