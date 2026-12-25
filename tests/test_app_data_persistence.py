@@ -103,7 +103,7 @@ def test_application_startup_preserves_existing_user_database(
         "series",
     )
     with reopened.connect() as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 7
         assert conn.execute("SELECT COUNT(*) FROM collections").fetchone()[0] == 1
         assert conn.execute("SELECT COUNT(*) FROM aliases").fetchone()[0] == 1
         assert conn.execute(
