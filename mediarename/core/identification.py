@@ -90,6 +90,11 @@ def extract_title_candidate(filename: str) -> str:
     text = re.sub(r'^\s*#+\s*', '', text)
     text = NOISE.sub(' ', text)
     text = re.sub(r'\[[^]]*(?:1080p|720p|480p|2160p|x264|x265|hevc|web[- .]?dl)[^]]*\]', ' ', text, flags=re.I)
+    # Metadatos de temporadas, años y bloques de realities no son parte del título.
+    text = re.sub(r'(?i)\[(?:T|S)\s*\d{1,2}\]', ' ', text)
+    text = re.sub(r'(?i)\[(?:19|20)\d{2}\]', ' ', text)
+    text = re.sub(r'(?i)\[(?:Diario|Gala|Tentaciones\s+Prive)\b[^]]*\]', ' ', text)
+    text = re.sub(r'(?i)\b(?:Diario|Gala)\s*[-–—]\s*\d{1,2}[-_.]\d{1,2}[-_.]\d{4}\b', ' ', text)
     marker_patterns = (
         r'(?<![a-z0-9])s\s*0*\d{1,2}\s*e\s*0*\d{1,4}(?!\d)',
         r'(?<![a-z0-9])t\s*0*\d{1,2}\s*e\s*0*\d{1,4}(?!\d)',
