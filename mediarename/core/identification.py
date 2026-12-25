@@ -1351,8 +1351,6 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
     return Identification(path, title or None, primary['season'], primary['episode'], collection_type,
                           primary['name'], confidence, status, tuple(dict.fromkeys(reasons)))
 
-, '', value)
-    return value.strip()
 
 
 SEPARATORS = re.compile(r'[._]+')
