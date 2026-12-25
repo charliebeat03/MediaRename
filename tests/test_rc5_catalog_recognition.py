@@ -1,0 +1,167 @@
+from mediarename.core.identification import identify, normalize_collection_name
+from mediarename.core.title_model import OptionalTitleModel
+from mediarename.data.database import Database
+from mediarename.core.review_learning import refresh_pending_reviews
+
+
+def _aliases():
+    return OptionalTitleModel().alias_details()
+
+
+def test_jkanime_provider_tail_and_ordinal_season_are_removed():
+    aliases = _aliases()
+    ao = identify(
+        "/videos/Ao no Hako Season 2 4 Sub Español Online gratis — JkAnime.avi",
+        aliases=aliases,
+    )
+    assert (ao.title, ao.season, ao.episode, ao.collection_type) == (
+        "Ao no Hako", 2, 4, "series"
+    )
+    assert ao.status == "auto_candidate"
+
+    black_clover = identify(
+        "/videos/Black Clover 2nd Season 4 Sub Español Online gratis — JkAnime.mkv",
+        aliases=aliases,
+    )
+    assert (black_clover.title, black_clover.season, black_clover.episode) == (
+        "Black Clover", 2, 4
+    )
+    assert black_clover.status == "auto_candidate"
+
+
+def test_known_novel_with_trailing_number_is_identified_as_chapter():
+    item = identify("/videos/El Valle de Los Lobos - 0599.mp4", aliases=_aliases())
+    assert item.title == "El Valle de Los Lobos"
+    assert item.collection_type == "novel"
+    assert item.season is None
+    assert item.episode == 599
+    assert item.status == "auto_candidate"
+
+
+def test_unknown_bare_number_remains_unidentified():
+    item = identify("/videos/Una producción desconocida - 0599.mp4", aliases=_aliases())
+    assert item.title is None
+    assert item.episode is None
+    assert item.status == "review"
+
+
+def test_anime_with_only_episode_number_is_known_series_but_needs_season_review():
+    item = identify(
+        "/videos/#Zombie Sagashitemasu 4 Sub Español Online gratis — JkAnime.avi",
+        aliases=_aliases(),
+    )
+    assert item.title == "Zombie Sagashitemasu"
+    assert item.collection_type == "series"
+    assert item.episode == 4
+    assert item.season is None
+    assert item.status == "review"
+
+
+def test_stretched_provider_names_resolve_to_canonical_titles():
+    aliases = _aliases()
+    cases = [
+        ("be yyyblaaadeeesitosssxxxx-131.mkv", "Beyblade X", 131),
+        ("blaaaackkktorrrchesitovsewsss-09.mkv", "Black Torch", 9),
+        ("bleeeacchhhsennennekeessenhenkashintansss-06.mkv", "Bleach Sennen Kessen-hen Kashin-tan", 6),
+    ]
+    model = OptionalTitleModel()
+    for filename, title, episode in cases:
+        item = identify("/videos/" + filename, aliases=aliases)
+        assert item.title == title
+        assert item.collection_type == "series"
+        assert item.episode == episode
+        suggestion = model.suggest(filename)
+        assert suggestion is not None
+        assert suggestion["title"] == title
+
+
+def test_reality_gala_files_are_treated_as_series():
+    aliases = _aliases()
+    cases = [
+        ("La Granja VIP [T2] - [Gala - 088].mkv", "La Granja VIP", 2, 88),
+        ("La Isla de Las Tentaciones [T11] - [Tentaciones Prive - 006].mkv",
+         "La Isla de Las Tentaciones", 11, 6),
+        ("Volverias Con Tu Ex 2 - [Gala - 090].mkv", "Volverias Con Tu Ex", 2, 90),
+    ]
+    for filename, title, season, episode in cases:
+        item = identify("/videos/" + filename, aliases=aliases)
+        assert (item.title, item.season, item.episode, item.collection_type) == (
+            title, season, episode, "series"
+        )
+        assert item.status == "auto_candidate"
+
+    no_season = identify(
+        "/videos/Yo Si Me La Creo [2026] - [Gala - 001].mkv", aliases=aliases
+    )
+    assert no_season.title == "Yo Si Me La Creo"
+    assert no_season.collection_type == "series"
+    assert no_season.episode == 1
+    assert no_season.season is None
+    assert no_season.status == "review"
+
+
+def test_ao_ashi_accidental_season_alias_is_corrected():
+    model = OptionalTitleModel()
+    assert model.alias_details()[normalize_collection_name("Ao Ashi Season")] == (
+        "Ao Ashi", "series"
+    )
+    assert model.suggest("Ao Ashi Season S02E01.mkv")["title"] == "Ao Ashi"
+
+
+def test_learning_refreshes_other_pending_files_in_the_same_scan(tmp_path):
+    db = Database(tmp_path / "learning-refresh.db")
+    source = tmp_path / "input"
+    source.mkdir()
+    job = db.start_scan(str(source), str(tmp_path / "output"))
+
+    with db.connect() as conn:
+        media_ids = []
+        for episode in (8, 9):
+            name = f"Novela Ejemplo {episode:03d}Q2.mkv"
+            cursor = conn.execute(
+                """INSERT INTO media_files(
+                    scan_job_id, original_path, current_path, original_name,
+                    extension, file_size, modified_utc, status
+                ) VALUES(?,?,?,?,?,?,?,?)""",
+                (job, str(source / name), str(source / name), name,
+                 ".mkv", 10, "2026-12-25T00:00:00Z", "scanned"),
+            )
+            media_id = cursor.lastrowid
+            media_ids.append(media_id)
+            conn.execute(
+                """INSERT INTO identification_results(
+                    media_file_id, title_candidate, season_number, episode_number,
+                    collection_type, matched_pattern, confidence, status, reasons
+                ) VALUES(?,?,?,?,?,?,?,?,?)""",
+                (media_id, None, None, None, "unknown", None, 0,
+                 "review", "No se encontró un patrón explícito de episodio."),
+            )
+            conn.execute(
+                "INSERT INTO review_items(media_file_id, reason) VALUES(?,?)",
+                (media_id, "No se pudo identificar"),
+            )
+
+    first_review = db.list_pending_reviews()[0]
+    db.resolve_review(
+        first_review["review_id"],
+        title="Novela Ejemplo",
+        collection_type="novel",
+        season=None,
+        episode=8,
+    )
+
+    refreshed = refresh_pending_reviews(db, media_id=media_ids[0])
+    assert refreshed == 1
+    assert db.list_pending_reviews() == []
+    with db.connect() as conn:
+        result = conn.execute(
+            """SELECT title_candidate, collection_type, episode_number, status
+               FROM identification_results WHERE media_file_id=?""",
+            (media_ids[1],),
+        ).fetchone()
+        review_status = conn.execute(
+            "SELECT status FROM review_items WHERE media_file_id=?",
+            (media_ids[1],),
+        ).fetchone()["status"]
+    assert tuple(result) == ("Novela Ejemplo", "novel", 9, "auto_candidate")
+    assert review_status == "resolved"
