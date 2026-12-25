@@ -3,7 +3,7 @@ import sqlite3
 from pathlib import Path
 from contextlib import contextmanager
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 class DatabaseCancelled(Exception):
     pass
@@ -105,6 +105,15 @@ class Database:
                 CREATE INDEX IF NOT EXISTS ix_file_operations_media ON file_operations(media_file_id, created_at DESC);
                 CREATE INDEX IF NOT EXISTS ix_operation_history_operation ON operation_history(operation_id, created_at);
                 PRAGMA user_version=6;
+                ''')
+                version = 6
+            if version < 7:
+                db.executescript('''
+                CREATE INDEX IF NOT EXISTS ix_learned_rules_type_id
+                    ON learned_rules(rule_type, id);
+                CREATE INDEX IF NOT EXISTS ix_pending_review_media
+                    ON review_items(status, media_file_id);
+                PRAGMA user_version=7;
                 ''')
 
     def save_confirmed_alias(self, collection_title: str, collection_type: str, alias: str) -> int:
