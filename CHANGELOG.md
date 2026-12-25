@@ -6,7 +6,7 @@
 - Reduce repeticiones artificiales de letras y recupera los nombres canónicos de Beyblade X, Black Torch y Bleach Sennen Kessen-hen Kashin-tan.
 - Al confirmar una revisión, actualiza inmediatamente los demás archivos pendientes del mismo escaneo cuando una huella exacta aprendida los identifica.
 - Corrige la asociación accidental «Ao Ashi Season» → «Ao Ashi» sin eliminar el historial local.
-- Migra SQLite de AppData al esquema 7, con índices idempotentes para reglas aprendidas y pendientes de revisión.
+- Migra SQLite de AppData al esquema 7 con copia .pre-v7.bak previa, reparación de Ao Ashi e índices idempotentes.
 - Incorpora un normalizador nativo Rust opcional (PyO3) y conserva un fallback Python para desarrollo y equipos sin toolchain Rust.
 - La CI compila y prueba el motor Rust en Windows/Linux y lo integra en el paquete portable Windows.
 
