@@ -37,10 +37,14 @@ def build_pattern(filename: str, title: str, collection_type: str,
     """Crea una huella sin el título y asocia cada número a su significado."""
     if collection_type not in {"series", "novel"} or episode < 1:
         return None
-    if collection_type == "series" and (season is None or season < 0):
+    if season is not None and season < 0:
         return None
 
-    title_words = [word for word in re.findall(r"[^\W\d_]+", _fold(title), re.UNICODE)
+    # La forma del nombre que llega del proveedor puede ser distinta al título
+    # canónico (fansub, arco, letras repetidas). Retiramos esa forma al crear
+    # y aplicar la huella aprendida.
+    pattern_title = source_title or title
+    title_words = [word for word in re.findall(r"[^\W\d_]+", _fold(pattern_title), re.UNICODE)
                    if word]
     remaining_title = list(title_words)
     tokens = []
@@ -102,7 +106,7 @@ def apply_pattern(filename: str, patterns: list[dict], parent_name: str | None =
     """Aplica huellas exactas ignorando el título que cambia entre colecciones."""
     candidates = []
     for item in patterns:
-        title_words = [word for word in re.findall(r"[^\W\d_]+", _fold(item.get("title", "")), re.UNICODE)
+        title_words = [word for word in re.findall(r"[^\W\d_]+", _fold(item.get("source_title") or item.get("title", "")), re.UNICODE)
                        if word]
         remaining_title = list(title_words)
         signature_tokens = []
