@@ -232,7 +232,7 @@ def test_learned_anime_pattern_accepts_episode_without_season_and_provider_title
     assert pattern is not None
     result = apply_pattern(
         "#deeeemonssslayerrrssss-09 Sub Español Online gratis — JkAnime.mkv",
-        [pattern],
+        [pattern], parent_name="Demon Slayer",
     )
     assert result is not None
     assert (result["title"], result["collection_type"], result["season"], result["episode"]) == (
