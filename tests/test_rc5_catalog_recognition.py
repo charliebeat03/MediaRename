@@ -282,3 +282,10 @@ def test_unknown_jkanime_provider_title_detects_episode_but_stays_in_review(tmp_
     assert result.collection_type == "series"
     assert result.status == "review"
     assert result.pattern == "anime_provider_episode"
+
+
+def test_unknown_anime_provider_episode_number_after_provider_tag():
+    item = identify("/videos/Unknown Anime Sub Español 12 JkAnime.mkv", aliases=_aliases())
+    assert item.episode == 12
+    assert item.season is None
+    assert item.status == "review"
