@@ -367,3 +367,43 @@ def test_real_worker_rechecks_identification_when_parent_conflicts(tmp_path, mon
     assert len(calls) == 2
     assert (wrong_parent / "Banshee S01E01.mkv").exists()
     assert not list(destination.rglob("*.mkv"))
+
+
+def test_real_worker_rechecks_canonical_novel_with_parent_and_organizes(tmp_path, monkeypatch):
+    """El nombre canónico de novela necesita el contexto de su carpeta."""
+    import mediarename.ui.main_window as main_window
+    from mediarename.core.identification import identify as real_identify
+    from mediarename.ui.main_window import OrganizeWorker
+
+    calls = []
+
+    def counted_identify(*args, **kwargs):
+        calls.append((args[0], kwargs.get("parent_name")))
+        return real_identify(*args, **kwargs)
+
+    monkeypatch.setattr(main_window, "identify", counted_identify)
+    source = tmp_path / "entrada"
+    collection = source / "El Valle de Los Lobos"
+    destination = tmp_path / "biblioteca"
+    collection.mkdir(parents=True)
+    destination.mkdir()
+    original = collection / "003-El Valle de Los Lobos.mp4"
+    original.write_bytes(b"novel-chapter")
+
+    results = []
+    errors = []
+    worker = OrganizeWorker(Database(tmp_path / "canonical-novel-worker.sqlite"),
+                            str(source), str(destination))
+    worker.completed.connect(results.append)
+    worker.failed.connect(errors.append)
+    worker.run()
+
+    assert not errors
+    assert len(results) == 1
+    assert results[0]["moved"] == 1
+    assert len(calls) == 2
+    assert calls[0][1] is None
+    assert calls[1][1] == "El Valle de Los Lobos"
+    final = destination / "El Valle de Los Lobos" / "003-El Valle de Los Lobos.mp4"
+    assert final.read_bytes() == b"novel-chapter"
+    assert not original.exists()
