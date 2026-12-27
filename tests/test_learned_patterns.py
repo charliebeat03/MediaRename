@@ -153,3 +153,40 @@ def test_same_layout_for_different_collections_is_not_a_conflict(tmp_path):
             (collection_id, __import__("mediarename.core.learned_patterns", fromlist=["encode_pattern"]).encode_pattern(other)),
         )
     assert all(not item["conflict"] for item in db.list_learned_patterns())
+
+
+def test_anime_learning_persists_after_database_reopen_and_matches_next_episode(tmp_path):
+    db_path = tmp_path / "anime-learning-reopen.db"
+    source_dir = tmp_path / "anime-input"
+    source_dir.mkdir()
+    filename = "#deeeemonssslayerrrssss-08 Sub Español Online gratis — JkAnime.mkv"
+    source = source_dir / filename
+    source.write_bytes(b"video")
+    stat = source.stat()
+    video = VideoFile(str(source), source.name, source.suffix,
+                      stat.st_size, str(stat.st_mtime_ns))
+    db = Database(db_path)
+    job = db.start_scan(str(source_dir), str(tmp_path / "output"))
+    db.store_scan(job, [video], [])
+    db.save_identifications(job, [
+        Identification(str(source), None, None, None, "unknown", None, 0,
+                       "review", ("Needs manual confirmation",))
+    ])
+    review = db.list_pending_reviews()[0]
+    db.resolve_review(review["review_id"], title="Demon Slayer", collection_type="series",
+                      season=1, episode=8, save_alias=filename)
+
+    # Reabrir SQLite con una instancia nueva simula cerrar y volver a ejecutar la app.
+    reopened = Database(db_path)
+    model = OptionalTitleModel(reopened)
+    learned = model.identify_from_learned_pattern(
+        "#deeeemonssslayerrrssss-09 Sub Español Online gratis — JkAnime.mkv"
+    )
+    assert learned is not None
+    assert learned["title"] == "Demon Slayer"
+    assert learned["collection_type"] == "series"
+    assert learned["episode"] == 9
+    # El alias también debe seguir disponible tras reiniciar.
+    from mediarename.core.identification import normalize_collection_name
+    aliases = model.alias_details()
+    assert aliases[normalize_collection_name("deeeemonssslayerrrssss")] == ("Demon Slayer", "series")
