@@ -155,7 +155,9 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
         episode_match = before_marker or after_marker
         if episode_match:
             episode = int(episode_match.group('episode'))
-            title = extract_title_candidate(str(path))
+            if not 1 <= episode <= 999:
+                episode_match = None
+        if episode_match:
             alias_value = (aliases or {}).get(normalize_collection_name(title))
             if alias_value:
                 if isinstance(alias_value, tuple):
