@@ -125,7 +125,7 @@ def test_pattern_management_marks_conflicting_assignments(tmp_path):
             "SELECT id FROM collections WHERE normalized_title='serie delta' AND collection_type='series'"
         ).fetchone()["id"]
         from mediarename.core.learned_patterns import build_pattern, encode_pattern
-        conflict = build_pattern("Serie Delta 008Q2.mkv", "Serie Delta", "series", 8, 2)
+        conflict = build_pattern("Serie Delta 008Q2.mkv", "Serie Delta", "series", 8, 2, source_title="Serie Delta Q")
         conn.execute(
             "INSERT INTO learned_rules(scope,collection_id,rule_type,rule_value) VALUES('global',?,'filename_pattern',?)",
             (collection_id, encode_pattern(conflict)),
