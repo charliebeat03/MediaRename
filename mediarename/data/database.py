@@ -846,6 +846,78 @@ class Database:
                 ORDER BY m.current_path COLLATE NOCASE""", (job_id,)).fetchall()
             return [dict(row) for row in rows]
 
+    def mark_media_organized_many(self, media_ids):
+        """Actualiza en una sola transacción los archivos que ya estaban en destino."""
+        values=[(int(media_id),) for media_id in media_ids]
+        if not values:
+            return 0
+        with self.connect() as db:
+            db.executemany("UPDATE media_files SET status='organized' WHERE id=?", values)
+        return len(values)
+
+    def begin_file_operations(self, items):
+        """Registra en bloque las operaciones antes de tocar el sistema de archivos.
+
+        Si el proceso se interrumpe, todas las filas running pueden reconciliarse
+        comparando origen y destino al siguiente arranque.
+        """
+        operation_ids={}
+        with self.connect() as db:
+            history=[]
+            for item in items:
+                cursor=db.execute(
+                    "INSERT INTO file_operations(media_file_id,operation_type,source_path,destination_path,status) VALUES(?,?,?,?, 'running')",
+                    (int(item.media_id),'move',str(item.source),str(item.destination)),
+                )
+                operation_id=int(cursor.lastrowid)
+                operation_ids[int(item.media_id)]=operation_id
+                history.append((operation_id,'started','Movimiento iniciado tras simulación y validación.'))
+            db.executemany(
+                "INSERT INTO operation_history(operation_id,event_type,details) VALUES(?,?,?)",
+                history,
+            )
+        return operation_ids
+
+    def complete_file_operations(self, completed):
+        """Sincroniza lotes de movimientos físicos en una sola transacción."""
+        values=[(int(operation_id),int(media_id),str(destination))
+                for operation_id,media_id,destination in completed]
+        if not values:
+            return 0
+        with self.connect() as db:
+            db.executemany(
+                "UPDATE file_operations SET status='completed',completed_at=CURRENT_TIMESTAMP WHERE id=?",
+                [(item[0],) for item in values],
+            )
+            db.executemany(
+                "UPDATE media_files SET current_path=?,status='organized' WHERE id=?",
+                [(item[2],item[1]) for item in values],
+            )
+            db.executemany(
+                "INSERT INTO operation_history(operation_id,event_type,details) VALUES(?,?,?)",
+                [(item[0],'completed',f'Archivo verificado en: {item[2]}') for item in values],
+            )
+        return len(values)
+
+    def fail_file_operations(self, failed):
+        """Registra errores/cancelaciones en lote sin perder el detalle por archivo."""
+        values=[(str(error),str(status),int(operation_id))
+                for operation_id,error,status in failed]
+        if not values:
+            return 0
+        if any(status not in {'failed','needs_review','cancelled'} for _,status,_ in values):
+            raise ValueError('Estado de operación no válido.')
+        with self.connect() as db:
+            db.executemany(
+                "UPDATE file_operations SET status=?,error_message=? WHERE id=?",
+                [(status,error,operation_id) for error,status,operation_id in values],
+            )
+            db.executemany(
+                "INSERT INTO operation_history(operation_id,event_type,details) VALUES(?,?,?)",
+                [(operation_id,status,error) for error,status,operation_id in values],
+            )
+        return len(values)
+
     def begin_file_operation(self, media_id: int, source: str, destination: str) -> int:
         with self.connect() as db:
             operation_id = db.execute("INSERT INTO file_operations(media_file_id,operation_type,source_path,destination_path,status) VALUES(?,?,?,?, 'running')",
