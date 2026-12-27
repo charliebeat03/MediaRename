@@ -139,8 +139,12 @@ def _requires_contextual_identification(item, parent_name, aliases):
     """
     if not item.title:
         return True
-    if item.pattern == "catalog_trailing_number":
-        # La temporada puede venir del nombre de la carpeta (p. ej. Serie T2).
+    if (
+        item.pattern == "catalog_trailing_number"
+        and item.collection_type == "series"
+        and re.search(r"(?i)(?<![a-z0-9])(?:T|S|season|temporada)\\s*0*\\d{1,2}(?!\\d)", str(parent_name or ""))
+    ):
+        # En este patrón la temporada solo puede venir de una carpeta marcada.
         return True
     if item.pattern == "anime_provider_episode":
         # El parser de proveedor retorna antes de aplicar contexto de carpeta.
