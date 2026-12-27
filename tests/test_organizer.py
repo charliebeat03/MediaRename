@@ -774,7 +774,7 @@ def test_move_remains_recoverable_when_database_sync_fails_after_physical_move(t
     def fail_sync(*args, **kwargs):
         raise RuntimeError('SQLite sync temporarily unavailable')
 
-    monkeypatch.setattr(db, 'complete_file_operation', fail_sync)
+    monkeypatch.setattr(db, 'complete_file_operations', fail_sync)
     moved, errors = organizer.execute(plan)
     assert moved == 0 and errors
     assert not source.exists() and destination.is_file()
@@ -1664,7 +1664,7 @@ def test_execute_keeps_physical_move_recoverable_when_database_raises_move_cance
     def cancel_during_sync(*args, **kwargs):
         raise MoveCancelled('cancelación tardía inyectada en sincronización')
 
-    monkeypatch.setattr(db, 'complete_file_operation', cancel_during_sync)
+    monkeypatch.setattr(db, 'complete_file_operations', cancel_during_sync)
     moved, errors = organizer.execute(plan)
 
     assert moved == 0 and errors
@@ -1700,7 +1700,7 @@ def test_execute_remains_recoverable_when_sync_pending_recording_also_fails(tmp_
     def fail_pending_record(*args, **kwargs):
         raise RuntimeError('SQLite pending marker unavailable')
 
-    monkeypatch.setattr(db, 'complete_file_operation', fail_completion)
+    monkeypatch.setattr(db, 'complete_file_operations', fail_completion)
     monkeypatch.setattr(db, 'mark_operation_sync_pending', fail_pending_record)
     moved, errors = organizer.execute(plan)
 
