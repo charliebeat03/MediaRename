@@ -565,7 +565,7 @@ class MainWindow(QMainWindow):
                     cell = QTableWidgetItem(str(value))
                     cell.setToolTip(row.get('current_path', ''))
                     self.table.setItem(index, column, cell)
-            logging.getLogger('mediarename.ui').info('Actualización manual de interfaz: pendientes=%s resultados=%s rutas_obsoletas=%s', len(pending), len(rows), len(missing))
+            logging.getLogger('mediarename.ui').info('Actualización manual de interfaz: pendientes=%s resultados=%s', len(pending), len(rows))
             self.status.setText(f'Datos actualizados: {len(rows):,} archivos en el último escaneo; {len(pending):,} pendientes.')
         except Exception as exc:
             logging.exception('Falló la actualización manual de la interfaz')
