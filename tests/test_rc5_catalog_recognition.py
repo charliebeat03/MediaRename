@@ -226,6 +226,7 @@ def test_learned_anime_pattern_accepts_episode_without_season_and_provider_title
     pattern = build_pattern(
         "#deeeemonssslayerrrssss-08 Sub Español Online gratis — JkAnime.mkv",
         "Demon Slayer", "series", None, 8,
+        context_title="Demon Slayer",
         source_title="deeeemonssslayerrrssss",
     )
     assert pattern is not None
