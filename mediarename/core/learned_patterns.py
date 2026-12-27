@@ -68,12 +68,10 @@ def build_pattern(filename: str, title: str, collection_type: str,
         return None
     title_in_filename = not remaining_title
     if remaining_title and _fold(context_title or "") != _fold(title):
-        # Los nombres de fansub pueden deformar/repetir el título original.
-        # Solo se permite ese caso si el episodio y temporada fueron asignados
-        # de forma inequívoca y el título confirmado se valida en la carpeta.
-        if not source_title or not context_title or _fold(context_title) != _fold(title):
-            return None
-        title_in_filename = False
+        return None
+    if remaining_title and source_title and context_title and _fold(context_title) == _fold(title):
+        # Alias de proveedor deformado, confirmado por el usuario y respaldado
+        # por el nombre de la carpeta: conservarlo para aprender estructura.
 
     episode_positions = [i for i, value in enumerate(numeric_values) if value == episode]
     season_positions = ([i for i, value in enumerate(numeric_values) if value == season]
