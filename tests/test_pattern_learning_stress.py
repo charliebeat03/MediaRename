@@ -392,15 +392,19 @@ def test_real_worker_rechecks_canonical_novel_with_parent_and_organizes(tmp_path
 
     results = []
     errors = []
-    worker = OrganizeWorker(Database(tmp_path / "canonical-novel-worker.sqlite"),
-                            str(source), str(destination))
+    db = Database(tmp_path / "canonical-novel-worker.sqlite")
+    worker = OrganizeWorker(db, str(source), str(destination))
     worker.completed.connect(results.append)
     worker.failed.connect(errors.append)
     worker.run()
 
     assert not errors
     assert len(results) == 1
-    assert results[0]["moved"] == 1
+    assert results[0]["moved"] == 1, {
+        "result": results[0],
+        "candidates": db.get_organizer_candidates(results[0]["job"]),
+        "reviews": db.list_pending_reviews(),
+    }
     assert len(calls) == 2
     assert calls[0][1] is None
     assert calls[1][1] == "El Valle de Los Lobos"
