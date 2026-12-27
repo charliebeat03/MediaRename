@@ -68,7 +68,12 @@ def build_pattern(filename: str, title: str, collection_type: str,
         return None
     title_in_filename = not remaining_title
     if remaining_title and _fold(context_title or "") != _fold(title):
-        return None
+        # Los nombres de fansub pueden deformar/repetir el título original.
+        # Solo se permite ese caso si el episodio y temporada fueron asignados
+        # de forma inequívoca y el título confirmado se valida en la carpeta.
+        if not source_title or not context_title or _fold(context_title) != _fold(title):
+            return None
+        title_in_filename = False
 
     episode_positions = [i for i, value in enumerate(numeric_values) if value == episode]
     season_positions = ([i for i, value in enumerate(numeric_values) if value == season]
