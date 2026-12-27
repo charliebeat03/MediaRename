@@ -67,8 +67,8 @@ def build_pattern(filename: str, title: str, collection_type: str,
     if not numeric_values or len(numeric_values) > 4:
         return None
     title_in_filename = not remaining_title
-    if remaining_title and (not source_title or not context_title or _fold(context_title) != _fold(title)):
-        return None
+    distorted_source_title = bool(source_title and _fold(source_title) != _fold(title))
+    if (remaining_title or distorted_source_title) and (not source_title or not context_title or _fold(context_title) != _fold(title)):
 
     episode_positions = [i for i, value in enumerate(numeric_values) if value == episode]
     season_positions = ([i for i, value in enumerate(numeric_values) if value == season]
@@ -122,7 +122,8 @@ def apply_pattern(filename: str, patterns: list[dict], parent_name: str | None =
             else:
                 signature_tokens.append(folded)
         signature = " ".join(signature_tokens)
-        if remaining_title:
+        distorted_source_title = bool(item.get("source_title") and _fold(item.get("source_title")) != _fold(item.get("title", "")))
+        if remaining_title or distorted_source_title:
             # Alias deformado confirmado manualmente: el archivo debe seguir
             # dentro de la carpeta canónica elegida por el usuario.
             if not item.get("source_title") or not parent_name or _fold(parent_name) != _fold(item.get("title", "")):
