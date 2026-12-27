@@ -1,12 +1,16 @@
 from mediarename.data.database import Database
 
 
-def _pending_review(db):
-    job = db.start_scan('/input', '/output')
+def _pending_review(db, tmp_path):
+    input_dir = tmp_path / 'input'
+    input_dir.mkdir(exist_ok=True)
+    file_path = input_dir / 'AmorNegro003.mp4'
+    file_path.write_bytes(b'test-media')
+    job = db.start_scan(str(input_dir), str(tmp_path / 'output'))
     with db.connect() as conn:
         cur = conn.execute("""INSERT INTO media_files(scan_job_id,original_path,current_path,original_name,extension,file_size,modified_utc,status)
             VALUES(?,?,?,?,?,?,?,?)""", (job, '/input/AmorNegro003.mp4', '/input/AmorNegro003.mp4',
-            'AmorNegro003.mp4', '.mp4', 100, '2026-01-01T00:00:00', 'scanned'))
+            (job, str(file_path), str(file_path), 'AmorNegro003.mp4', '.mp4', 100, '2026-01-01T00:00:00', 'scanned'))
         media_id = cur.lastrowid
         conn.execute("""INSERT INTO identification_results(media_file_id,title_candidate,season_number,episode_number,
             collection_type,matched_pattern,confidence,status,reasons) VALUES(?,?,?,?,?,?,?,?,?)""",
@@ -18,7 +22,7 @@ def _pending_review(db):
 
 def test_review_can_be_confirmed_and_alias_saved(tmp_path):
     db = Database(tmp_path / 'review.db')
-    review_id, media_id = _pending_review(db)
+    review_id, media_id = _pending_review(db, tmp_path)
     assert len(db.list_pending_reviews()) == 1
     db.resolve_review(review_id, title='Amor Negro (Corea)', collection_type='novel',
                       season=None, episode=3, save_alias='AN Corea')
@@ -38,7 +42,7 @@ def test_review_can_be_confirmed_and_alias_saved(tmp_path):
 
 def test_dismiss_review_does_not_delete_file(tmp_path):
     db = Database(tmp_path / 'dismiss.db')
-    review_id, media_id = _pending_review(db)
+    review_id, media_id = _pending_review(db, tmp_path)
     assert db.dismiss_review(review_id)
     with db.connect() as conn:
         assert conn.execute('SELECT COUNT(*) FROM media_files WHERE id=?', (media_id,)).fetchone()[0] == 1
