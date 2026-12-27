@@ -571,20 +571,25 @@ class Database:
         logging.getLogger('mediarename.scan').info('Reconciliación explícita disco/SQLite: ausentes=%s raíz=%r',len(missing),str(root) if root else None)
         return missing
 
-    def get_latest_scan_candidates(self):
-        """Resultados del último escaneo consultados directamente desde SQLite."""
+    def get_latest_scan_candidates(self, limit: int | None = 500):
+        """Devuelve los resultados más recientes para la vista, sin cargar 20k filas en Qt."""
         with self.connect() as db:
             job = db.execute("SELECT id FROM scan_jobs ORDER BY id DESC LIMIT 1").fetchone()
             if not job:
                 return []
-            rows = db.execute("""SELECT m.id AS media_id,m.current_path,m.original_name,m.status,
+            query = """SELECT m.id AS media_id,m.current_path,m.original_name,m.status,
                     i.title_candidate,i.season_number,i.episode_number,i.collection_type,i.confidence,
                     i.status AS identification_status,
                     EXISTS(SELECT 1 FROM review_items r WHERE r.media_file_id=m.id AND r.status='pending') AS pending_review
                 FROM media_files m LEFT JOIN identification_results i ON i.media_file_id=m.id
-                WHERE m.scan_job_id=? ORDER BY m.current_path COLLATE NOCASE""", (job['id'],)).fetchall()
-        # Excluir de la vista las rutas antiguas que ya no existen físicamente.
+                WHERE m.scan_job_id=? ORDER BY m.current_path COLLATE NOCASE"""
+            params = (job['id'],)
+            if limit is not None:
+                query += " LIMIT ?"
+                params += (max(1, int(limit)),)
+            rows = db.execute(query, params).fetchall()
         return [dict(row) for row in rows if Path(row['current_path']).is_file()]
+
 
     def load_identifications(self, job_id: int):
         from mediarename.core.models import Identification
@@ -998,15 +1003,21 @@ class Database:
             row = db.execute("SELECT id FROM scan_jobs WHERE status='completed' ORDER BY id DESC LIMIT 1").fetchone()
             return int(row['id']) if row else None
 
-    def get_organizer_candidates(self, job_id: int):
+    def get_organizer_candidates(self, job_id: int, limit: int | None = None):
         with self.connect() as db:
-            rows = db.execute("""SELECT m.id AS media_id,m.current_path,r.title_candidate,r.season_number,
+            query = """SELECT m.id AS media_id,m.current_path,r.title_candidate,r.season_number,
                 r.episode_number,r.collection_type,r.matched_pattern,r.confidence,r.status,j.destination_path,
                 EXISTS(SELECT 1 FROM review_items v WHERE v.media_file_id=m.id AND v.status='pending') AS pending_review
                 FROM media_files m JOIN identification_results r ON r.media_file_id=m.id
                 JOIN scan_jobs j ON j.id=m.scan_job_id WHERE m.scan_job_id=?
-                ORDER BY m.current_path COLLATE NOCASE""", (job_id,)).fetchall()
+                ORDER BY m.current_path COLLATE NOCASE"""
+            params = (job_id,)
+            if limit is not None:
+                query += " LIMIT ?"
+                params += (max(1, int(limit)),)
+            rows = db.execute(query, params).fetchall()
             return [dict(row) for row in rows]
+
 
     def mark_media_organized_many(self, media_ids):
         """Actualiza en una sola transacción los archivos que ya estaban en destino."""
