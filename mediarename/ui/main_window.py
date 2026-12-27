@@ -597,7 +597,6 @@ class MainWindow(QMainWindow):
         """Consulta de nuevo SQLite y el disco; no reutiliza listas de UI anteriores."""
         try:
             source_root = self.input_edit.text().strip() or None
-            missing = self.database.reconcile_database_with_disk(source_root)
             pending = self.database.list_pending_reviews()
             self.review_btn.setEnabled(bool(pending))
             rows = self.database.get_latest_scan_candidates()
