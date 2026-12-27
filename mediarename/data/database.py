@@ -380,6 +380,49 @@ class Database:
         """
         pending_identification = []
         with self.connect() as db:
+            # Sincroniza registros previos con el árbol real. Si el usuario
+            # renombró/movió manualmente un archivo, intentamos recuperar su
+            # identidad por tamaño+mtime solo cuando la coincidencia es única.
+            scan = db.execute('SELECT source_path FROM scan_jobs WHERE id=?', (job_id,)).fetchone()
+            source_root = Path(scan['source_path']).resolve() if scan else None
+            observed = {os.path.normcase(os.path.abspath(v.full_path)) for v in videos}
+            if source_root:
+                old_rows = db.execute(
+                    'SELECT id,current_path,file_size,modified_utc,original_name FROM media_files'
+                ).fetchall()
+                missing_rows = []
+                for row in old_rows:
+                    try:
+                        Path(row['current_path']).resolve().relative_to(source_root)
+                    except (ValueError, OSError):
+                        continue
+                    key = os.path.normcase(os.path.abspath(row['current_path']))
+                    if key not in observed and not Path(row['current_path']).exists():
+                        missing_rows.append(row)
+                new_videos = [v for v in videos if not db.execute(
+                    'SELECT 1 FROM media_files WHERE current_path=? LIMIT 1', (v.full_path,)
+                ).fetchone()]
+                for old in missing_rows:
+                    matches = [v for v in new_videos if v.size_bytes == old['file_size']
+                               and v.modified_utc == old['modified_utc']]
+                    reverse_matches = [x for x in missing_rows if x['file_size'] == old['file_size']
+                                       and x['modified_utc'] == old['modified_utc']]
+                    if len(matches) == 1 and len(reverse_matches) == 1:
+                        video = matches[0]
+                        db.execute('UPDATE media_files SET scan_job_id=?,original_path=?,current_path=?,original_name=?,extension=?,context_signature=?,status=? WHERE id=?',
+                                   (job_id, video.full_path, video.full_path, video.file_name,
+                                    video.extension, (context_signatures or {}).get(video.full_path, ''),
+                                    'scanned', old['id']))
+                        db.execute('UPDATE review_items SET status=? WHERE media_file_id=? AND status=?',
+                                   ('pending', old['id'], 'stale'))
+                        new_videos.remove(video)
+                        missing_rows.remove(old)
+                for old in missing_rows:
+                    db.execute("UPDATE media_files SET status='missing_on_disk' WHERE id=?", (old['id'],))
+                    db.execute("UPDATE review_items SET status='stale' WHERE media_file_id=? AND status='pending'", (old['id'],))
+                logging.getLogger('mediarename.scan').info(
+                    'Reconciliación de caché: job=%s renombrados_reasociados=%s registros_ausentes=%s',
+                    job_id, len(old_rows) - len(missing_rows) - len(new_videos), len(missing_rows))
             for index, video in enumerate(videos, 1):
                 if cancel_event is not None and index % 50 == 0 and cancel_event.is_set():
                     raise DatabaseCancelled('Escaneo cancelado durante el registro de archivos.')
@@ -481,7 +524,24 @@ class Database:
                 FROM review_items r JOIN media_files m ON m.id=r.media_file_id
                 LEFT JOIN identification_results i ON i.media_file_id=m.id
                 WHERE r.status='pending' ORDER BY r.created_at, r.id""").fetchall()
-            return [dict(row) for row in rows]
+            results = [dict(row) for row in rows]
+        # La bandeja no debe enseñar archivos que ya no existen en disco.
+        # Los registros se conservan en SQLite para auditoría, pero salen de
+        # pendientes hasta que un escaneo los reconcilie.
+        valid = []
+        for row in results:
+            if Path(row['current_path']).is_file():
+                valid.append(row)
+            else:
+                with self.connect() as db:
+                    db.execute("UPDATE review_items SET status='stale' WHERE id=? AND status='pending'",
+                               (row['review_id'],))
+                    db.execute("UPDATE media_files SET status='missing_on_disk' WHERE id=?",
+                               (row['media_id'],))
+                logging.getLogger('mediarename.review').warning(
+                    'Pendiente obsoleto ocultado: review_id=%s media_id=%s path=%r',
+                    row['review_id'], row['media_id'], row['current_path'])
+        return valid
 
     def resolve_review(self, review_id: int, *, title: str, collection_type: str,
                        season: int | None, episode: int, save_alias: str | None = None):
