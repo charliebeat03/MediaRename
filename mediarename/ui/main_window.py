@@ -529,7 +529,10 @@ class MainWindow(QMainWindow):
         head=QHBoxLayout(); brand=QVBoxLayout(); title=QLabel('MediaRename'); title.setObjectName('title'); sub=QLabel('Ordena tus series y novelas sin complicaciones.'); sub.setObjectName('subtitle'); brand.addWidget(title); brand.addWidget(sub); head.addLayout(brand); head.addStretch()
         self.review_btn=QPushButton('Revisar pendientes'); self.review_btn.setEnabled(False); self.review_btn.clicked.connect(self._open_review)
         learning=QPushButton('Aprendizaje'); learning.clicked.connect(self._open_learned_patterns)
-        prefs=QPushButton('Preferencias'); prefs.clicked.connect(self._prefs); guide=QPushButton('Guía rápida'); guide.clicked.connect(self._guide); log_btn=QPushButton('Registro técnico'); log_btn.setToolTip('Abre el registro detallado de reconocimiento, revisión y errores.'); log_btn.clicked.connect(self._open_log); head.addWidget(self.review_btn); head.addWidget(learning); head.addWidget(log_btn); head.addWidget(prefs); head.addWidget(guide); root.addLayout(head)
+        prefs=QPushButton('Preferencias'); prefs.clicked.connect(self._prefs); guide=QPushButton('Guía rápida'); guide.clicked.connect(self._guide); log_btn=QPushButton('Registro técnico'); log_btn.setToolTip('Abre el registro detallado de reconocimiento, revisión y errores.'); log_btn.clicked.connect(self._open_log)
+        self.refresh_btn=QPushButton('Actualizar datos'); self.refresh_btn.setToolTip('Recarga pendientes, aprendizaje y estado de archivos desde SQLite y disco.'); self.refresh_btn.clicked.connect(self._refresh_data)
+        for button in (self.review_btn, learning, self.refresh_btn, log_btn, prefs, guide): self._install_button_feedback(button)
+        head.addWidget(self.review_btn); head.addWidget(learning); head.addWidget(self.refresh_btn); head.addWidget(log_btn); head.addWidget(prefs); head.addWidget(guide); root.addLayout(head)
         paths=QGroupBox('1. Elige las carpetas'); pl=QVBoxLayout(paths); self.input_edit=QLineEdit(); self.input_edit.setPlaceholderText('Carpeta donde están tus vídeos')
         self.dest_edit=QLineEdit(); self.dest_edit.setPlaceholderText('Opcional: déjalo vacío para guardar en la misma carpeta')
         pl.addLayout(self._pathrow('Mis vídeos',self.input_edit,self._input)); pl.addLayout(self._pathrow('Guardar en',self.dest_edit,self._destination))
@@ -544,6 +547,49 @@ class MainWindow(QMainWindow):
         self.table.horizontalHeader().setMinimumSectionSize(115); self.table.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel); self.table.setSelectionBehavior(QAbstractItemView.SelectRows); self.table.setEditTriggers(QAbstractItemView.NoEditTriggers); self.table.setAlternatingRowColors(True); self.table.verticalHeader().setVisible(False); self.table.setMinimumHeight(135); gl.addWidget(self.table); root.addWidget(group,1)
         foot=QLabel(f'MediaRename v{__version__} · Protección activa: no sobrescribe archivos. Los vídeos no identificados como serie o novela permanecen intactos.'); foot.setObjectName('footer'); root.addWidget(foot)
         central=QWidget(); central.setLayout(root); self.setCentralWidget(central)
+    def _install_button_feedback(self, button):
+        """Microanimación visual al pulsar: breve elevación y pulso de color."""
+        from PyQt5.QtCore import QEasingCurve
+        from PyQt5.QtWidgets import QGraphicsOpacityEffect
+        from PyQt5.QtCore import QPropertyAnimation
+        animation = QPropertyAnimation(button, b"geometry", button)
+        animation.setDuration(115)
+        animation.setEasingCurve(QEasingCurve.OutCubic)
+        button._press_animation = animation
+        original_press = button.mousePressEvent
+        def animated_press(event):
+            rect = button.geometry()
+            animation.stop()
+            animation.setStartValue(rect)
+            animation.setKeyValueAt(0.45, rect.adjusted(0, 2, 0, -2))
+            animation.setEndValue(rect)
+            animation.start()
+            original_press(event)
+        button.mousePressEvent = animated_press
+
+    def _refresh_data(self):
+        """Consulta de nuevo SQLite y el disco; no reutiliza listas de UI anteriores."""
+        try:
+            pending = self.database.list_pending_reviews()
+            self.review_btn.setEnabled(bool(pending))
+            rows = self.database.get_latest_scan_candidates()
+            self.table.setRowCount(min(500, len(rows)))
+            for index, row in enumerate(rows[:500]):
+                title = row.get('title_candidate') or 'Sin identificar'
+                season, episode = row.get('season_number'), row.get('episode_number')
+                meta = (f'T{season} · Cap. {episode}' if season is not None and episode is not None
+                        else f'Cap. {episode}' if episode is not None else '—')
+                status = 'Revisar' if row.get('pending_review') or row.get('status') == 'review' else 'Procesado'
+                for column, value in enumerate((row.get('original_name') or Path(row['current_path']).name, title, meta, status)):
+                    cell = QTableWidgetItem(str(value))
+                    cell.setToolTip(row.get('current_path', ''))
+                    self.table.setItem(index, column, cell)
+            logging.getLogger('mediarename.ui').info('Actualización manual de interfaz: pendientes=%s resultados=%s', len(pending), len(rows))
+            self.status.setText(f'Datos actualizados: {len(rows):,} archivos en el último escaneo; {len(pending):,} pendientes.')
+        except Exception as exc:
+            logging.exception('Falló la actualización manual de la interfaz')
+            QMessageBox.warning(self, 'No se pudieron actualizar los datos', f'{exc}\\n\\nConsulta el registro técnico.')
+
     def _open_log(self):
         logging.getLogger('mediarename.ui').info('El usuario abrió el registro técnico desde la interfaz.')
         try:
