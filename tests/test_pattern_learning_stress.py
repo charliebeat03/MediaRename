@@ -294,3 +294,76 @@ def test_stress_full_pipeline_10k_mixed_novels_and_series(tmp_path):
         f"organize={finished_at-identified_at:.2f}s "
         f"total={finished_at-started:.2f}s"
     )
+
+
+def test_real_worker_reuses_preliminary_identification_when_parent_matches(tmp_path, monkeypatch):
+    """No vuelve a ejecutar el parser si el primer resultado ya es suficiente."""
+    import mediarename.ui.main_window as main_window
+    from mediarename.core.identification import identify as real_identify
+    from mediarename.ui.main_window import OrganizeWorker
+
+    calls = []
+
+    def counted_identify(*args, **kwargs):
+        calls.append(args[0])
+        return real_identify(*args, **kwargs)
+
+    monkeypatch.setattr(main_window, "identify", counted_identify)
+    source = tmp_path / "entrada"
+    collection = source / "Banshee"
+    destination = tmp_path / "biblioteca"
+    collection.mkdir(parents=True)
+    destination.mkdir()
+    for episode in (1, 2):
+        (collection / f"Banshee S01E{episode:02d}.mkv").write_bytes(b"episode")
+
+    results = []
+    errors = []
+    worker = OrganizeWorker(Database(tmp_path / "reuse-identification.sqlite"),
+                            str(source), str(destination))
+    worker.completed.connect(results.append)
+    worker.failed.connect(errors.append)
+    worker.run()
+
+    assert not errors
+    assert len(results) == 1
+    assert results[0]["moved"] == 2
+    assert len(calls) == 2  # una identificación por archivo, no dos
+    assert len(list(destination.rglob("*.mkv"))) == 2
+
+
+def test_real_worker_rechecks_identification_when_parent_conflicts(tmp_path, monkeypatch):
+    """La optimización no debe saltarse la revisión de un título contradictorio."""
+    import mediarename.ui.main_window as main_window
+    from mediarename.core.identification import identify as real_identify
+    from mediarename.ui.main_window import OrganizeWorker
+
+    calls = []
+
+    def counted_identify(*args, **kwargs):
+        calls.append(args[0])
+        return real_identify(*args, **kwargs)
+
+    monkeypatch.setattr(main_window, "identify", counted_identify)
+    source = tmp_path / "entrada"
+    wrong_parent = source / "Otra Serie"
+    destination = tmp_path / "biblioteca"
+    wrong_parent.mkdir(parents=True)
+    destination.mkdir()
+    (wrong_parent / "Banshee S01E01.mkv").write_bytes(b"episode")
+
+    results = []
+    errors = []
+    db = Database(tmp_path / "parent-conflict.sqlite")
+    worker = OrganizeWorker(db, str(source), str(destination))
+    worker.completed.connect(results.append)
+    worker.failed.connect(errors.append)
+    worker.run()
+
+    assert not errors
+    assert len(results) == 1
+    assert results[0]["moved"] == 0
+    assert results[0]["pending"] == 1
+    assert len(calls) == 2
+    assert (wrong_parent / "Banshee S01E01.mkv").exists()
+    assert not list(destination.rglob("*.mkv"))
