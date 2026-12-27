@@ -584,7 +584,7 @@ class MainWindow(QMainWindow):
             source_root = self.input_edit.text().strip() or None
             pending = self.database.list_pending_reviews()
             self.review_btn.setEnabled(bool(pending))
-            rows = self.database.get_latest_scan_candidates()
+            rows = self.database.get_latest_scan_candidates(limit=500)
             self.table.setRowCount(min(500, len(rows)))
             for index, row in enumerate(rows[:500]):
                 title = row.get('title_candidate') or 'Sin identificar'
@@ -597,7 +597,7 @@ class MainWindow(QMainWindow):
                     cell.setToolTip(row.get('current_path', ''))
                     self.table.setItem(index, column, cell)
             logging.getLogger('mediarename.ui').info('Actualización manual de interfaz: pendientes=%s resultados=%s', len(pending), len(rows))
-            self.status.setText(f'Datos actualizados: {len(rows):,} archivos en el último escaneo; {len(pending):,} pendientes.')
+            self.status.setText(f'Mostrando hasta 500 resultados recientes; {len(pending):,} pendientes de revisión.')
         except Exception as exc:
             logging.exception('Falló la actualización manual de la interfaz')
             QMessageBox.warning(self, 'No se pudieron actualizar los datos', f'{exc}\\n\\nConsulta el registro técnico.')
@@ -684,7 +684,7 @@ class MainWindow(QMainWindow):
 
     def _completed_impl(self,r):
         self._restore(); self.status.setText(f"Terminado: {r['moved']:,} archivos organizados; {r.get('skipped_already_organized', 0):,} ya estaban organizados, de {r['videos']:,} encontrados.")
-        rows=self.database.get_organizer_candidates(r['job']); self.table.setRowCount(min(500,len(rows))); self.review_btn.setEnabled(bool(r['pending']))
+        rows=self.database.get_organizer_candidates(r['job'], limit=500); self.table.setRowCount(min(500,len(rows))); self.review_btn.setEnabled(bool(r['pending']))
         for i,x in enumerate(rows[:500]):
             title=x.get('title_candidate') or 'Sin identificar'; season=x.get('season_number'); episode=x.get('episode_number')
             meta=(f'T{season} · Cap. {episode}' if season is not None and episode is not None else f'Cap. {episode}' if episode is not None else '—')
@@ -723,8 +723,20 @@ class MainWindow(QMainWindow):
         if self.tray: self.tray.setToolTip('MediaRename está listo')
     def _finished(self): self.worker=None
     def _open_review(self):
+        pending_before = len(self.database.list_pending_reviews())
         ReviewDialog(self.database,self).exec_()
         self._refresh_data()
+        pending_after = len(self.database.list_pending_reviews())
+        if pending_after < pending_before and self.input_edit.text().strip():
+            answer = QMessageBox.question(
+                self, 'Aplicar el aprendizaje',
+                'Las correcciones y reglas de aprendizaje se guardaron. '
+                '¿Quieres volver a analizar la carpeta para aplicar las identificaciones '
+                'confirmadas y organizar los archivos que ahora ya son seguros?',
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+            )
+            if answer == QMessageBox.Yes:
+                self._start()
     def _prefs(self): PreferencesDialog(self.database,self).exec_()
     def _open_learned_patterns(self): LearnedPatternsDialog(self.database,self).exec_()
     def _guide(self):
