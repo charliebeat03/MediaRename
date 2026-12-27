@@ -565,7 +565,7 @@ class MainWindow(QMainWindow):
                     cell = QTableWidgetItem(str(value))
                     cell.setToolTip(row.get('current_path', ''))
                     self.table.setItem(index, column, cell)
-            logging.getLogger('mediarename.ui').info('Actualización manual de interfaz: pendientes=%s resultados=%s', len(pending), len(rows))
+            logging.getLogger('mediarename.ui').info('Actualización manual de interfaz: pendientes=%s resultados=%s rutas_obsoletas=%s', len(pending), len(rows), len(missing))
             self.status.setText(f'Datos actualizados: {len(rows):,} archivos en el último escaneo; {len(pending):,} pendientes.')
         except Exception as exc:
             logging.exception('Falló la actualización manual de la interfaz')
@@ -595,6 +595,8 @@ class MainWindow(QMainWindow):
     def _refresh_data(self):
         """Consulta de nuevo SQLite y el disco; no reutiliza listas de UI anteriores."""
         try:
+            source_root = self.input_edit.text().strip() or None
+            missing = self.database.reconcile_database_with_disk(source_root)
             pending = self.database.list_pending_reviews()
             self.review_btn.setEnabled(bool(pending))
             rows = self.database.get_latest_scan_candidates()
