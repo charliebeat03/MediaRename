@@ -9,8 +9,8 @@ def _pending_review(db, tmp_path):
     job = db.start_scan(str(input_dir), str(tmp_path / 'output'))
     with db.connect() as conn:
         cur = conn.execute("""INSERT INTO media_files(scan_job_id,original_path,current_path,original_name,extension,file_size,modified_utc,status)
-            VALUES(?,?,?,?,?,?,?,?)""", (job, '/input/AmorNegro003.mp4', '/input/AmorNegro003.mp4',
-            (job, str(file_path), str(file_path), 'AmorNegro003.mp4', '.mp4', 100, '2026-01-01T00:00:00', 'scanned'))
+            VALUES(?,?,?,?,?,?,?,?)""", (job, str(file_path), str(file_path), file_path.name,
+            '.mp4', file_path.stat().st_size, '2026-01-01T00:00:00', 'scanned'))
         media_id = cur.lastrowid
         conn.execute("""INSERT INTO identification_results(media_file_id,title_candidate,season_number,episode_number,
             collection_type,matched_pattern,confidence,status,reasons) VALUES(?,?,?,?,?,?,?,?,?)""",
