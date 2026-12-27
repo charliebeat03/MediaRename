@@ -275,7 +275,9 @@ class OrganizeWorker(QThread):
             executable=[x for x in safe if x.source not in blocked]
             self.progress.emit(65,f'Renombrando y moviendo {len(executable):,} archivos…')
             def report_move(current, total):
-                self.progress.emit(65+int(28*current/max(1,total)), f'Moviendo archivos… {current:,}/{total:,}')
+                # Evita inundar el hilo gráfico con decenas de miles de señales.
+                if current == 0 or current % 25 == 0 or current >= total:
+                    self.progress.emit(65+int(28*current/max(1,total)), f'Moviendo archivos… {current:,}/{total:,}')
             def report_copy(index, total_files, copied, total_bytes, filename):
                 fraction = (copied / total_bytes) if total_bytes else 1.0
                 overall = max(0.0, min(float(total_files), index - 1 + fraction))
