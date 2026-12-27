@@ -170,6 +170,7 @@ def test_learning_refreshes_other_pending_files_in_the_same_scan(tmp_path):
         media_ids = []
         for episode in (8, 9):
             name = f"Novela Ejemplo {episode:03d}Q2.mkv"
+            (source / name).write_bytes(b'test-media')
             cursor = conn.execute(
                 """INSERT INTO media_files(
                     scan_job_id, original_path, current_path, original_name,
@@ -244,6 +245,7 @@ def test_learning_user_pasted_full_filename_creates_clean_alias(tmp_path):
     source.mkdir()
     job = db.start_scan(str(source), str(tmp_path / "output"))
     filename = "deeeemonssslayerrrssss-08 Sub Español Online gratis — JkAnime.mkv"
+    (source / filename).write_bytes(b'test-media')
     with db.connect() as conn:
         cursor = conn.execute(
             "INSERT INTO media_files(scan_job_id,original_path,current_path,original_name,extension,file_size,modified_utc,status) VALUES(?,?,?,?,?,?,?,?)",
