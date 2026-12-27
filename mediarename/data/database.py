@@ -459,6 +459,27 @@ class Database:
                            [(job_id, warning) for warning in warnings])
         return pending_identification
 
+    def reconcile_database_with_disk(self, source_root: str | Path | None = None):
+        """Marca rutas ausentes y pendientes viejos como obsoletos sin borrar historial."""
+        root = Path(source_root).resolve() if source_root else None
+        missing = []
+        with self.connect() as db:
+            rows = db.execute("""SELECT id,current_path FROM media_files
+                WHERE status NOT IN ('missing_on_disk','deleted')""").fetchall()
+            for row in rows:
+                path = Path(row['current_path'])
+                if root:
+                    try:
+                        path.resolve().relative_to(root)
+                    except (ValueError, OSError):
+                        continue
+                if not path.is_file():
+                    db.execute("UPDATE media_files SET status='missing_on_disk' WHERE id=?", (row['id'],))
+                    db.execute("UPDATE review_items SET status='stale' WHERE media_file_id=? AND status='pending'", (row['id'],))
+                    missing.append(str(path))
+        logging.getLogger('mediarename.scan').info('Reconciliación explícita disco/SQLite: ausentes=%s raíz=%r',len(missing),str(root) if root else None)
+        return missing
+
     def get_latest_scan_candidates(self):
         """Resultados del último escaneo consultados directamente desde SQLite."""
         with self.connect() as db:
