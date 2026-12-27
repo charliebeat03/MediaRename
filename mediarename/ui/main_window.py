@@ -576,17 +576,16 @@ class MainWindow(QMainWindow):
         from PyQt5.QtCore import QEasingCurve
         from PyQt5.QtWidgets import QGraphicsOpacityEffect
         from PyQt5.QtCore import QPropertyAnimation
-        animation = QPropertyAnimation(button, b"geometry", button)
-        animation.setDuration(115)
+        animation = QPropertyAnimation(button, b"windowOpacity", button)
+        animation.setDuration(120)
         animation.setEasingCurve(QEasingCurve.OutCubic)
         button._press_animation = animation
         original_press = button.mousePressEvent
         def animated_press(event):
-            rect = button.geometry()
             animation.stop()
-            animation.setStartValue(rect)
-            animation.setKeyValueAt(0.45, rect.adjusted(0, 2, 0, -2))
-            animation.setEndValue(rect)
+            animation.setStartValue(1.0)
+            animation.setKeyValueAt(0.45, 0.72)
+            animation.setEndValue(1.0)
             animation.start()
             original_press(event)
         button.mousePressEvent = animated_press
