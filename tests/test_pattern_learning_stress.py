@@ -256,11 +256,25 @@ def test_stress_full_pipeline_10k_mixed_novels_and_series(tmp_path):
     aliases = OptionalTitleModel(db).alias_details()
 
     started = time.perf_counter()
+    series_titles = [
+        "Banshee", "Breaking Bad", "Game of Thrones", "The Walking Dead",
+        "Stranger Things", "Dark", "1899", "Ao no Hako", "Ao Ashi", "Black Clover",
+    ]
+    novel_titles = [
+        "El Valle de Los Lobos", "El Beso del Escorpión", "El Sueño de Esref",
+        "El Heredero El Llamado de Las Raices", "En El Limbo Unidos Por El Destino",
+        "Entre Aguas", "Gelin", "Gonul Dagi", "Guller ve Gunahlar", "Karakuyu",
+    ]
     for number in range(1, count + 1):
+        item_index = (number - 1) // 2
         if number % 2:
-            name = f"Banshee S01E{(number + 1) // 2:04d}.mkv"
+            title = series_titles[item_index % len(series_titles)]
+            episode = item_index // len(series_titles) + 1
+            name = f"{title} S01E{episode:04d}.mkv"
         else:
-            name = f"El Valle de Los Lobos - {(number // 2):04d}.mp4"
+            title = novel_titles[item_index % len(novel_titles)]
+            chapter = item_index // len(novel_titles) + 1
+            name = f"{title} Capítulo {chapter:04d}.mp4"
         (source / name).write_bytes(b"x")
     created_at = time.perf_counter()
 
