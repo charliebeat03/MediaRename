@@ -575,6 +575,7 @@ class MainWindow(QMainWindow):
         """Microanimación visual al pulsar: breve elevación y pulso de color."""
         from PyQt5.QtCore import QEasingCurve
         from PyQt5.QtCore import QPropertyAnimation
+        from PyQt5.QtWidgets import QGraphicsOpacityEffect
         effect = QGraphicsOpacityEffect(button)
         effect.setOpacity(1.0)
         button.setGraphicsEffect(effect)
