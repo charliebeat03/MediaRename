@@ -128,6 +128,28 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
     name = NOISE.sub(lambda match: ' ' * len(match.group()), _strip_provider_tail(_effective_stem(path_obj))).rstrip()
     name = re.sub(r'^\s*#+\s*', '', name)
 
+    # Proveedor anime: reconoce el episodio aunque el título no esté en el catálogo.
+    # El título queda en revisión si no se ha confirmado temporada; no se inventan datos.
+    provider_episode = re.search(r'(?i)(?:^|[\\s._-])(?:sub\\s*espa[nñ]ol|espa[nñ]ol|latino|online\\s*gratis|jkanime)(?:$|[\\s._-])', name)
+    if provider_episode:
+        episode_match = re.search(r'(?i)(?:[-_. ]|\\b)(?P<episode>0*\\d{1,4})(?:[-_. ]|\\b)', name)
+        if episode_match:
+            episode = int(episode_match.group('episode'))
+            title = extract_title_candidate(str(path))
+            alias_value = (aliases or {}).get(normalize_collection_name(title))
+            if alias_value:
+                if isinstance(alias_value, tuple):
+                    title, alias_type = alias_value
+                    if alias_type != 'series':
+                        title = extract_title_candidate(str(path))
+                else:
+                    title = alias_value
+            return Identification(
+                path, title, None, episode, 'series',
+                'anime_provider_episode', 55, 'review',
+                ('Episodio detectado en nombre de proveedor anime; temporada/título requiere confirmación.',)
+            )
+
     # Los diarios de reality incluyen una fecha, no un número de episodio.
     # Esta detección temprana evita que el día/mes/año active patrones genéricos.
     diario = re.search(
