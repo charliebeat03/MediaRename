@@ -32,7 +32,8 @@ def _tokens(value: str) -> list[str]:
 
 
 def build_pattern(filename: str, title: str, collection_type: str,
-                  season: int | None, episode: int, context_title: str | None = None) -> dict | None:
+                  season: int | None, episode: int, context_title: str | None = None,
+                  source_title: str | None = None) -> dict | None:
     """Crea una huella sin el título y asocia cada número a su significado."""
     if collection_type not in {"series", "novel"} or episode < 1:
         return None
@@ -91,6 +92,7 @@ def build_pattern(filename: str, title: str, collection_type: str,
         "collection_type": collection_type,
         "title": title,
         "title_in_filename": title_in_filename,
+        "source_title": pattern_title,
         "season": season,
         "example": Path(filename).name,
     }
