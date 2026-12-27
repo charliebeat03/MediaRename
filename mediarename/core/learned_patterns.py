@@ -125,8 +125,8 @@ def apply_pattern(filename: str, patterns: list[dict], parent_name: str | None =
                 signature_tokens.append(folded)
         signature = " ".join(signature_tokens)
         if remaining_title:
-            # Los alias deformados solo son seguros si el usuario confirmó
-            # explícitamente el nombre de origen y el destino coincide con carpeta.
+            # Alias deformado confirmado manualmente: el archivo debe seguir
+            # dentro de la carpeta canónica elegida por el usuario.
             if not item.get("source_title") or not parent_name or _fold(parent_name) != _fold(item.get("title", "")):
                 continue
         if item.get("signature") == signature and int(item.get("number_count", -1)) == len(numbers):
