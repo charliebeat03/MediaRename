@@ -156,30 +156,56 @@ class OrganizeWorker(QThread):
             # confirmados por el usuario tienen prioridad, salvo correcciones
             # explícitas de errores conocidos como "Ao Ashi Season".
             aliases = title_model.alias_details()
-            preliminary_titles={}
+            # La firma incorpora versión, alias y patrones habilitados. Si el
+            # catálogo no cambió y el archivo está intacto, reutilizamos el título
+            # validado de SQLite y evitamos repetir el parser en bibliotecas enormes.
+            model_payload=json.dumps(
+                [__version__, sorted(aliases.items()), title_model.learned_patterns],
+                ensure_ascii=False,sort_keys=True,separators=(',',':'))
+            alias_signature=hashlib.sha256(model_payload.encode('utf-8')).hexdigest()
+            cached_titles=self.db.get_cached_scan_titles()
+            preliminary_parent_titles={}
             for index, video in enumerate(result.videos, 1):
                 if self.cancel_event.is_set(): raise ScanCancelled()
-                preliminary_titles[video.full_path] = identify(video.full_path, aliases=aliases).title
+                parent=str(Path(video.full_path).parent)
+                cached=cached_titles.get(video.full_path)
+                reusable=bool(
+                    cached
+                    and int(cached['file_size']) == int(video.size_bytes)
+                    and str(cached['modified_utc']) == str(video.modified_utc)
+                    and str(cached['context_signature'] or '').startswith(alias_signature + ':')
+                    and cached['title_candidate']
+                    and cached['identification_status'] in {'auto_candidate','confirmed'}
+                )
+                title = cached['title_candidate'] if reusable else identify(video.full_path, aliases=aliases).title
+                if title:
+                    preliminary_parent_titles.setdefault(parent,set()).add(title)
                 if index % 1000 == 0:
                     self.progress.emit(30, f'Preparando contexto… {index:,}/{len(result.videos):,}')
-            by_parent={}
-            for video in result.videos:
-                by_parent.setdefault(str(Path(video.full_path).parent), []).append(video.full_path)
-            sibling_titles = {parent: tuple(sorted({preliminary_titles[path] for path in paths if preliminary_titles[path]}, key=str.casefold))
-                              for parent, paths in by_parent.items()}
-            # Firmas compactas compartidas por carpeta. Evita serializar la lista
-            # completa de hermanos y todos los alias una vez por cada archivo.
-            alias_payload=json.dumps(sorted(aliases.items()),ensure_ascii=False,separators=(',',':'))
-            alias_signature=hashlib.sha256(alias_payload.encode('utf-8')).hexdigest()
+
+            # Un conjunto por carpeta evita guardar rutas y títulos duplicados
+            # para cada vídeo. La firma de cada carpeta se calcula una sola vez.
             parent_contexts={}; parent_signatures={}
-            for parent, paths in by_parent.items():
+            for parent, titles in preliminary_parent_titles.items():
                 parent_path=Path(parent)
                 parent_name=parent_path.name if parent_path!=src else None
-                siblings=sibling_titles[parent]
+                siblings=tuple(sorted(titles,key=str.casefold))
                 parent_contexts[parent]=(parent_name,siblings)
-                context_payload=json.dumps([parent_name,siblings,alias_signature],ensure_ascii=False,separators=(',',':'))
+                context_payload=json.dumps([parent_name,siblings],ensure_ascii=False,separators=(',',':'))
                 parent_signatures[parent]=hashlib.sha256(context_payload.encode('utf-8')).hexdigest()
-            signatures={video.full_path:parent_signatures[str(Path(video.full_path).parent)] for video in result.videos}
+            # Carpetas sin títulos preliminares también necesitan contexto vacío.
+            for video in result.videos:
+                parent=str(Path(video.full_path).parent)
+                if parent not in parent_contexts:
+                    parent_path=Path(parent)
+                    parent_name=parent_path.name if parent_path!=src else None
+                    parent_contexts[parent]=(parent_name,())
+                    context_payload=json.dumps([parent_name,()],ensure_ascii=False,separators=(',',':'))
+                    parent_signatures[parent]=hashlib.sha256(context_payload.encode('utf-8')).hexdigest()
+            signatures={
+                video.full_path: f"{alias_signature}:{parent_signatures[str(Path(video.full_path).parent)]}"
+                for video in result.videos
+            }
             pending=self.db.store_scan(job,result.videos,result.warnings,signatures,self.cancel_event); identified=[]; total=max(1,len(pending))
             for i,v in enumerate(pending,1):
                 if self.cancel_event.is_set(): raise ScanCancelled()
@@ -188,7 +214,9 @@ class OrganizeWorker(QThread):
                 # El modelo se consulta aunque el parser no encuentre episodio:
                 # puede proponer el título para revisión, pero nunca inventa temporada
                 # ni capítulo ni autoriza movimientos.
-                suggestion = title_model.suggest(Path(v.full_path).name)
+                suggestion = (title_model.suggest(Path(v.full_path).name)
+                              if item.status == 'review' or not item.title or item.collection_type == 'unknown'
+                              else None)
                 # Una confirmación manual puede enseñar un patrón estructural nuevo.
                 # Solo se aplica si la huella coincide exactamente y el título
                 # queda confirmado por alias/modelo o por la carpeta de colección.
