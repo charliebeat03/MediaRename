@@ -147,11 +147,11 @@ def _requires_contextual_identification(item, parent_name, aliases):
         return False
 
     folder_title = re.sub(
-        r"(?i)\\b(?:temporada|season|t)\\s*\\d{1,2}\\b",
+        r"(?i)\b(?:temporada|season|t)\s*\d{1,2}\b",
         " ",
         str(parent_name or ""),
     )
-    folder_title = re.sub(r"\\s{2,}", " ", folder_title).strip(" -_")
+    folder_title = re.sub(r"\s{2,}", " ", folder_title).strip(" -_")
     folder_key = normalize_collection_name(folder_title)
     if not folder_key or folder_key in {
         "downloads", "download", "videos", "video", "peliculas", "movies", "media"
