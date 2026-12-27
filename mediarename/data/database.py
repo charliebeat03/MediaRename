@@ -132,6 +132,10 @@ class Database:
                 self._repair_ao_ashi_collection(db)
                 db.execute('PRAGMA user_version=7')
 
+            # Índices idempotentes también para bases que ya estaban en v7.
+            db.execute('CREATE INDEX IF NOT EXISTS ix_media_current_path ON media_files(current_path)')
+            db.execute('CREATE INDEX IF NOT EXISTS ix_identification_media ON identification_results(media_file_id)')
+
     @staticmethod
     def _repair_ao_ashi_collection(db):
         """Repara la colección creada por el alias accidental «Ao Ashi Season»."""
