@@ -844,52 +844,127 @@ class Database:
         return len(groups_with_missing)
 
     def save_identifications(self, job_id: int, identifications, cancel_event=None):
+        """Persiste identificaciones en una transacción con mapas precargados."""
+        from mediarename.core.identification import normalize_collection_name
+
         with self.connect() as db:
+            media_by_path = {}
+            for row in db.execute(
+                "SELECT id,current_path FROM media_files WHERE scan_job_id=? ORDER BY id DESC",
+                (job_id,),
+            ).fetchall():
+                media_by_path.setdefault(row['current_path'], int(row['id']))
+
+            collection_cache = {
+                (row['normalized_title'], row['collection_type']): int(row['id'])
+                for row in db.execute(
+                    "SELECT id,normalized_title,collection_type FROM collections"
+                ).fetchall()
+            }
+            season_cache = {
+                (int(row['collection_id']), int(row['season_number'])): int(row['id'])
+                for row in db.execute(
+                    "SELECT id,collection_id,season_number FROM seasons"
+                ).fetchall()
+            }
+            pending_reviews = {
+                int(row['media_file_id'])
+                for row in db.execute(
+                    """SELECT r.media_file_id FROM review_items r
+                       JOIN media_files m ON m.id=r.media_file_id
+                       WHERE m.scan_job_id=? AND r.status='pending'""",
+                    (job_id,),
+                ).fetchall()
+            }
+
             for index, item in enumerate(identifications, 1):
-                if cancel_event is not None and index % 50 == 0 and cancel_event.is_set():
+                if cancel_event is not None and index % 100 == 0 and cancel_event.is_set():
                     raise DatabaseCancelled('Guardado de identificaciones cancelado.')
-                media = db.execute('SELECT id FROM media_files WHERE scan_job_id=? AND current_path=? ORDER BY id DESC LIMIT 1', (job_id,item.original_path)).fetchone()
-                if not media:
+                media_id = media_by_path.get(item.original_path)
+                if media_id is None:
                     continue
-                collection_id = None
-                season_id = None
-                if item.title and item.collection_type in {'series', 'novel'} and item.episode is not None and (item.status == 'confirmed' or (item.status == 'auto_candidate' and item.confidence >= 90)):
-                    from mediarename.core.identification import normalize_collection_name
+
+                if (item.title and item.collection_type in {'series', 'novel'}
+                        and item.episode is not None
+                        and (item.status == 'confirmed'
+                             or (item.status == 'auto_candidate' and item.confidence >= 90))):
                     normalized_title = normalize_collection_name(item.title)
-                    existing_collection = db.execute('SELECT id FROM collections WHERE normalized_title=? AND collection_type=? ORDER BY id LIMIT 1',
-                        (normalized_title, item.collection_type)).fetchone()
-                    if existing_collection:
-                        collection_id = existing_collection['id']
-                        db.execute('UPDATE collections SET title=? WHERE id=?', (item.title, collection_id))
-                    else:
-                        collection_id = db.execute('INSERT INTO collections(title,normalized_title,collection_type) VALUES(?,?,?)',
-                            (item.title, normalized_title, item.collection_type)).lastrowid
-                    if item.season is not None:
-                        existing_season = db.execute('SELECT id FROM seasons WHERE collection_id=? AND season_number=? ORDER BY id LIMIT 1',
-                            (collection_id, item.season)).fetchone()
-                        if existing_season:
-                            season_id = existing_season['id']
+                    collection_key = (normalized_title, item.collection_type)
+                    collection_id = collection_cache.get(collection_key)
+                    if collection_id is None:
+                        cursor = db.execute(
+                            """INSERT OR IGNORE INTO collections(title,normalized_title,collection_type)
+                               VALUES(?,?,?)""",
+                            (item.title, normalized_title, item.collection_type),
+                        )
+                        if cursor.rowcount:
+                            collection_id = int(cursor.lastrowid)
                         else:
-                            season_id = db.execute('INSERT INTO seasons(collection_id,season_number,display_name) VALUES(?,?,?)',
-                                (collection_id, item.season, f'Temporada {item.season}')).lastrowid
-                    db.execute('UPDATE media_files SET collection_id=?,season_id=?,episode_number=?,confidence=?,status=? WHERE id=?',
-                        (collection_id, season_id, item.episode, item.confidence, item.status, media['id']))
-                if not media:
-                    continue
-                db.execute('''INSERT INTO identification_results(media_file_id,title_candidate,season_number,episode_number,collection_type,matched_pattern,confidence,status,reasons)
-                    VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(media_file_id) DO UPDATE SET title_candidate=excluded.title_candidate,season_number=excluded.season_number,episode_number=excluded.episode_number,collection_type=excluded.collection_type,matched_pattern=excluded.matched_pattern,confidence=excluded.confidence,status=excluded.status,reasons=excluded.reasons,created_at=CURRENT_TIMESTAMP''',
-                    (media['id'],item.title,item.season,item.episode,item.collection_type,item.pattern,item.confidence,item.status,' | '.join(item.reasons)))
+                            found = db.execute(
+                                "SELECT id FROM collections WHERE normalized_title=? AND collection_type=? ORDER BY id LIMIT 1",
+                                collection_key,
+                            ).fetchone()
+                            if not found:
+                                continue
+                            collection_id = int(found['id'])
+                        collection_cache[collection_key] = collection_id
+                    else:
+                        db.execute("UPDATE collections SET title=? WHERE id=?", (item.title, collection_id))
+
+                    season_id = None
+                    if item.season is not None:
+                        season_key = (collection_id, int(item.season))
+                        season_id = season_cache.get(season_key)
+                        if season_id is None:
+                            cursor = db.execute(
+                                """INSERT OR IGNORE INTO seasons(collection_id,season_number,display_name)
+                                   VALUES(?,?,?)""",
+                                (collection_id, item.season, f'Temporada {item.season}'),
+                            )
+                            if cursor.rowcount:
+                                season_id = int(cursor.lastrowid)
+                            else:
+                                found = db.execute(
+                                    "SELECT id FROM seasons WHERE collection_id=? AND season_number=? ORDER BY id LIMIT 1",
+                                    season_key,
+                                ).fetchone()
+                                if found:
+                                    season_id = int(found['id'])
+                            if season_id is not None:
+                                season_cache[season_key] = season_id
+                    db.execute(
+                        "UPDATE media_files SET collection_id=?,season_id=?,episode_number=?,confidence=?,status=? WHERE id=?",
+                        (collection_id, season_id, item.episode, item.confidence, item.status, media_id),
+                    )
+
+                db.execute(
+                    """INSERT INTO identification_results(media_file_id,title_candidate,season_number,
+                       episode_number,collection_type,matched_pattern,confidence,status,reasons)
+                       VALUES(?,?,?,?,?,?,?,?,?)
+                       ON CONFLICT(media_file_id) DO UPDATE SET
+                       title_candidate=excluded.title_candidate,season_number=excluded.season_number,
+                       episode_number=excluded.episode_number,collection_type=excluded.collection_type,
+                       matched_pattern=excluded.matched_pattern,confidence=excluded.confidence,
+                       status=excluded.status,reasons=excluded.reasons,created_at=CURRENT_TIMESTAMP""",
+                    (media_id,item.title,item.season,item.episode,item.collection_type,item.pattern,
+                     item.confidence,item.status,' | '.join(item.reasons)),
+                )
                 if item.status == 'review':
-                    reason = ' | '.join(item.reasons) or 'Identificación requiere confirmación.'
-                    exists = db.execute("SELECT 1 FROM review_items WHERE media_file_id=? AND status='pending' LIMIT 1", (media['id'],)).fetchone()
-                    if not exists:
-                        db.execute("INSERT INTO review_items(media_file_id,reason) VALUES(?,?)", (media['id'],reason))
-                elif item.status in {'auto_candidate', 'confirmed'}:
-                    # Si una corrección/aprendizaje posterior ya identifica el archivo,
-                    # una revisión antigua no debe bloquear su organización.
-                    db.execute("""UPDATE review_items SET status='resolved',
-                        resolution='Identificación reconocida tras actualizar el aprendizaje'
-                        WHERE media_file_id=? AND status='pending'""", (media['id'],))
+                    if media_id not in pending_reviews:
+                        reason = ' | '.join(item.reasons) or 'Identificación requiere confirmación.'
+                        db.execute(
+                            "INSERT INTO review_items(media_file_id,reason) VALUES(?,?)",
+                            (media_id, reason),
+                        )
+                        pending_reviews.add(media_id)
+                elif item.status in {'auto_candidate', 'confirmed'} and media_id in pending_reviews:
+                    db.execute(
+                        """UPDATE review_items SET status='resolved',
+                           resolution='Identificación reconocida tras actualizar el aprendizaje'
+                           WHERE media_file_id=? AND status='pending'""",
+                        (media_id,),
+                    )
+                    pending_reviews.discard(media_id)
 
 
     def mark_media_organized(self, media_id: int) -> None:
