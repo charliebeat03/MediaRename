@@ -547,6 +547,30 @@ class MainWindow(QMainWindow):
         self.table.horizontalHeader().setMinimumSectionSize(115); self.table.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel); self.table.setSelectionBehavior(QAbstractItemView.SelectRows); self.table.setEditTriggers(QAbstractItemView.NoEditTriggers); self.table.setAlternatingRowColors(True); self.table.verticalHeader().setVisible(False); self.table.setMinimumHeight(135); gl.addWidget(self.table); root.addWidget(group,1)
         foot=QLabel(f'MediaRename v{__version__} · Protección activa: no sobrescribe archivos. Los vídeos no identificados como serie o novela permanecen intactos.'); foot.setObjectName('footer'); root.addWidget(foot)
         central=QWidget(); central.setLayout(root); self.setCentralWidget(central)
+    def _refresh_data(self):
+        """Consulta SQLite y disco otra vez, sin conservar el resultado viejo en memoria."""
+        try:
+            pending = self.database.list_pending_reviews()
+            rows = self.database.get_latest_scan_candidates()
+            self.review_btn.setEnabled(bool(pending))
+            self.table.setRowCount(min(500, len(rows)))
+            for index, row in enumerate(rows[:500]):
+                title = row.get('title_candidate') or 'Sin identificar'
+                season, episode = row.get('season_number'), row.get('episode_number')
+                meta = (f'T{season} · Cap. {episode}' if season is not None and episode is not None
+                        else f'Cap. {episode}' if episode is not None else '—')
+                status = 'Revisar' if row.get('pending_review') or row.get('identification_status') == 'review' else 'Procesado'
+                values = (row.get('original_name') or Path(row['current_path']).name, title, meta, status)
+                for column, value in enumerate(values):
+                    cell = QTableWidgetItem(str(value))
+                    cell.setToolTip(row.get('current_path', ''))
+                    self.table.setItem(index, column, cell)
+            logging.getLogger('mediarename.ui').info('Actualización manual de interfaz: pendientes=%s resultados=%s', len(pending), len(rows))
+            self.status.setText(f'Datos actualizados: {len(rows):,} archivos en el último escaneo; {len(pending):,} pendientes.')
+        except Exception as exc:
+            logging.exception('Falló la actualización manual de la interfaz')
+            QMessageBox.warning(self, 'No se pudieron actualizar los datos', f'{exc}\\n\\nConsulta el registro técnico.')
+
     def _install_button_feedback(self, button):
         """Microanimación visual al pulsar: breve elevación y pulso de color."""
         from PyQt5.QtCore import QEasingCurve
