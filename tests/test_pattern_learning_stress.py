@@ -133,3 +133,93 @@ def test_manual_review_learning_survives_next_scan_and_organizes(tmp_path):
     assert moved == 1
     assert failures == []
     assert (destination / "Serie Nueva" / "Serie Nueva T7" / "04-Serie Nueva T7.mkv").is_file()
+
+ 
+def test_seeded_novel_is_identified_and_physically_organized_end_to_end(tmp_path):
+    from mediarename.core.models import VideoFile
+    from mediarename.core.organizer import Organizer
+    from mediarename.core.title_model import OptionalTitleModel
+
+    source = tmp_path / "entrada"
+    destination = tmp_path / "biblioteca"
+    source.mkdir()
+    destination.mkdir()
+    filename = "El Valle de Los Lobos - 0599.mp4"
+    path = source / filename
+    path.write_bytes(b"novel-chapter-fixture")
+    stat = path.stat()
+    video = VideoFile(str(path), filename, ".mp4", stat.st_size, str(stat.st_mtime_ns))
+    db = Database(tmp_path / "novelas-e2e.sqlite")
+    job = db.start_scan(str(source), str(destination))
+    db.store_scan(job, [video], [])
+    item = identify(str(path), aliases=OptionalTitleModel(db).alias_details())
+    assert (item.title, item.collection_type, item.season, item.episode, item.status) == (
+        "El Valle de Los Lobos", "novel", None, 599, "auto_candidate"
+    )
+    db.save_identifications(job, [item])
+    db.finish_scan(job, 1, "completed")
+    organizer = Organizer(db)
+    plan = organizer.build_plan(job)
+    assert len(plan) == 1, db.get_organizer_candidates(job)
+    moved, failures = organizer.execute(plan)
+    assert moved == 1 and failures == []
+    final = destination / "El Valle de Los Lobos" / "599-El Valle de Los Lobos.mp4"
+    assert final.read_bytes() == b"novel-chapter-fixture"
+    assert not path.exists()
+    with db.connect() as conn:
+        row = conn.execute("SELECT current_path,status FROM media_files WHERE id=1").fetchone()
+    assert row["current_path"] == str(final) and row["status"] == "organized"
+
+
+def test_learned_anime_season_pattern_is_persisted_and_organizes_next_chapter(tmp_path):
+    from dataclasses import replace
+    from mediarename.core.models import VideoFile
+    from mediarename.core.organizer import Organizer
+    from mediarename.core.title_model import OptionalTitleModel
+
+    source = tmp_path / "entrada"
+    collection_folder = source / "Demon Slayer"
+    destination = tmp_path / "biblioteca"
+    collection_folder.mkdir(parents=True)
+    destination.mkdir()
+    first_name = "deeeemonssslayerrrssss-08 Sub Español Online gratis — JkAnime.mkv"
+    first_path = collection_folder / first_name
+    first_path.write_bytes(b"anime-chapter-8")
+    stat = first_path.stat()
+    db = Database(tmp_path / "anime-e2e.sqlite")
+    first_job = db.start_scan(str(source), str(destination))
+    first_video = VideoFile(str(first_path), first_name, ".mkv", stat.st_size, str(stat.st_mtime_ns))
+    db.store_scan(first_job, [first_video], [])
+    initial = identify(str(first_path), parent_name="Demon Slayer", aliases=OptionalTitleModel(db).alias_details())
+    assert initial.status == "review" and initial.episode == 8
+    db.save_identifications(first_job, [initial])
+    review = db.list_pending_reviews()[0]
+    db.resolve_review(review["review_id"], title="Demon Slayer", collection_type="series",
+                      season=1, episode=8, save_alias=first_name)
+
+    # Reinicia el modelo y la conexión: el patrón debe venir de SQLite.
+    restarted_model = OptionalTitleModel(Database(db.path))
+    second_name = "deeeemonssslayerrrssss-09 Sub Español Online gratis — JkAnime.mkv"
+    second_path = collection_folder / second_name
+    second_path.write_bytes(b"anime-chapter-9")
+    stat2 = second_path.stat()
+    second_video = VideoFile(str(second_path), second_name, ".mkv", stat2.st_size, str(stat2.st_mtime_ns))
+    second_job = db.start_scan(str(source), str(destination))
+    db.store_scan(second_job, [second_video], [])
+    learned = restarted_model.identify_from_learned_pattern(second_name, "Demon Slayer")
+    assert learned is not None
+    item = replace(initial, original_path=str(second_path), title=learned["title"],
+                   collection_type=learned["collection_type"], season=learned["season"],
+                   episode=learned["episode"], pattern=learned["pattern"],
+                   confidence=learned["confidence"], status="auto_candidate")
+    assert (item.title, item.season, item.episode, item.status) == ("Demon Slayer", 1, 9, "auto_candidate")
+    db.save_identifications(second_job, [item])
+    db.finish_scan(second_job, 1, "completed")
+    organizer = Organizer(db)
+    plan = organizer.build_plan(second_job)
+    assert len(plan) == 1, db.get_organizer_candidates(second_job)
+    moved, failures = organizer.execute(plan)
+    assert moved == 1 and failures == []
+    final = destination / "Demon Slayer" / "Demon Slayer T1" / "09-Demon Slayer T1.mkv"
+    assert final.read_bytes() == b"anime-chapter-9"
+    assert not second_path.exists()
