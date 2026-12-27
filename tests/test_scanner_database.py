@@ -181,3 +181,28 @@ def test_scanner_skips_paths_already_organized_by_mediarename(tmp_path):
     fresh.write_bytes(b'video')
     result = VideoScanner().scan(str(source), exclude_files={str(organized)})
     assert [item.full_path for item in result.videos] == [str(fresh)]
+
+
+def test_manual_rename_reconciles_existing_cache_record(tmp_path):
+    from mediarename.core.models import VideoFile
+    db = Database(tmp_path / 'rename-cache.sqlite')
+    old = tmp_path / 'Anime' / 'old-provider-name 02.mkv'
+    new = tmp_path / 'Anime' / 'Anime Title T1 - 02.mkv'
+    old.parent.mkdir()
+    old.write_bytes(b'video-data-same')
+    stat = old.stat()
+    stamp = '2026-12-27T00:00:00+00:00'
+    first_job = db.start_scan(str(tmp_path), str(tmp_path))
+    db.store_scan(first_job, [VideoFile(str(old), old.name, '.mkv', stat.st_size, stamp)], [])
+    with db.connect() as conn:
+        first_id = conn.execute('SELECT id FROM media_files WHERE current_path=?', (str(old),)).fetchone()['id']
+    old.rename(new)
+    second_job = db.start_scan(str(tmp_path), str(tmp_path))
+    db.store_scan(second_job, [VideoFile(str(new), new.name, '.mkv', stat.st_size, stamp)], [])
+    with db.connect() as conn:
+        rows = conn.execute('SELECT id,current_path,original_name,scan_job_id FROM media_files').fetchall()
+    assert len(rows) == 1
+    assert rows[0]['id'] == first_id
+    assert rows[0]['current_path'] == str(new)
+    assert rows[0]['original_name'] == new.name
+    assert rows[0]['scan_job_id'] == second_job
