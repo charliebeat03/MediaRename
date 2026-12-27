@@ -206,7 +206,7 @@ def test_anime_learning_persists_after_database_reopen_and_matches_next_episode(
     reopened = Database(db_path)
     model = OptionalTitleModel(reopened)
     learned = model.identify_from_learned_pattern(
-        "#deeeemonssslayerrrssss-09 Sub Español Online gratis — JkAnime.mkv"
+        "#deeeemonssslayerrrssss-09 Sub Español Online gratis — JkAnime.mkv",
         parent_name="Demon Slayer",
     )
     assert learned is not None
