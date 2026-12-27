@@ -294,3 +294,58 @@ def test_stress_full_pipeline_10k_mixed_novels_and_series(tmp_path):
         f"organize={finished_at-identified_at:.2f}s "
         f"total={finished_at-started:.2f}s"
     )
+
+
+def test_real_worker_reorganizes_confirmed_anime_after_learning_without_manual_db_shortcuts(tmp_path):
+    from mediarename.ui.main_window import OrganizeWorker
+
+    source = tmp_path / "entrada"
+    collection_folder = source / "Demon Slayer"
+    destination = tmp_path / "biblioteca"
+    collection_folder.mkdir(parents=True)
+    destination.mkdir()
+    first_name = "deeeemonssslayerrrssss-08 Sub Español Online gratis — JkAnime.mkv"
+    first_path = collection_folder / first_name
+    first_path.write_bytes(b"anime-8")
+
+    first_results = []
+    first_errors = []
+    first_worker = OrganizeWorker(Database(tmp_path / "worker-anime.sqlite"), str(source), str(destination))
+    first_worker.completed.connect(first_results.append)
+    first_worker.failed.connect(first_errors.append)
+    first_worker.run()
+    assert not first_errors
+    assert len(first_results) == 1
+    assert first_results[0]["moved"] == 0
+    assert first_results[0]["pending"] == 1
+
+    db = Database(tmp_path / "worker-anime.sqlite")
+    review = db.list_pending_reviews()[0]
+    db.resolve_review(
+        review["review_id"],
+        title="Demon Slayer",
+        collection_type="series",
+        season=1,
+        episode=8,
+        save_alias=first_name,
+    )
+
+    second_name = "deeeemonssslayerrrssss-09 Sub Español Online gratis — JkAnime.mkv"
+    second_path = collection_folder / second_name
+    second_path.write_bytes(b"anime-9")
+
+    second_results = []
+    second_errors = []
+    second_worker = OrganizeWorker(db, str(source), str(destination))
+    second_worker.completed.connect(second_results.append)
+    second_worker.failed.connect(second_errors.append)
+    second_worker.run()
+    assert not second_errors
+    assert len(second_results) == 1
+    assert second_results[0]["moved"] == 2
+    assert second_results[0]["pending"] == 0
+
+    organized = destination / "Demon Slayer" / "Demon Slayer T1"
+    assert (organized / "08-Demon Slayer T1.mkv").read_bytes() == b"anime-8"
+    assert (organized / "09-Demon Slayer T1.mkv").read_bytes() == b"anime-9"
+    assert not first_path.exists() and not second_path.exists()
