@@ -1,5 +1,30 @@
 # MediaRename 1.0.0 RC5.0
 
+## Mejoras de RC5.1: organización y bibliotecas grandes
+
+- La identificación de novelas con un marcador explícito como «Capítulo 0599» usa el alias tipado confirmado para determinar que es una novela; si la identidad y el capítulo son seguros, entra en el flujo real de organización.
+- Se añadieron pruebas de extremo a extremo que comprueban identificación, destino, nombre final, movimiento físico, actualización de SQLite y segundo escaneo sin duplicar el trabajo, tanto para novelas como para anime aprendido con temporada confirmada.
+- La reconciliación de rutas pasó de comparar cada archivo nuevo con todos los ausentes a usar mapas por ruta y por tamaño/fecha, evitando el coste cuadrático al recuperar renombrados manuales.
+- El guardado de identificaciones precarga los mapas de archivos, colecciones, temporadas y revisiones; las operaciones de movimiento registran y sincronizan resultados en lotes de 100, conservando la recuperación si el proceso se interrumpe.
+- Las plantillas y carpetas de destino se almacenan en caché durante la planificación. Las firmas de contexto son compactas y se reutilizan títulos confirmados cuando el archivo, el catálogo y el aprendizaje no cambiaron.
+- La pantalla limita la tabla de actividad a los 500 resultados recientes. Tras confirmar revisiones, ofrece volver a analizar para aplicar el aprendizaje y organizar los archivos que ahora son seguros.
+- El progreso visual se actualiza por lotes para no saturar la interfaz con señales por cada archivo.
+
+### Prueba de carga reproducible
+
+La suite automatizada ejecuta un flujo completo con 10 000 archivos sintéticos mixtos (novelas y series) en Linux y una carga reducida en Windows. Para repetirlo con 20 000 archivos en PowerShell:
+
+```powershell
+$env:MEDIARENAME_STRESS_COUNT="20000"
+py -3.12 -m pytest -q -s tests/test_pattern_learning_stress.py::test_stress_full_pipeline_10k_mixed_novels_and_series
+```
+
+La prueba crea archivos pequeños temporales, no utiliza ni modifica tu biblioteca real. Imprime los tiempos de creación, escaneo, identificación/SQLite, organización y total.
+
+### Qué hace realmente Rust
+
+El módulo nativo Rust acelera la normalización de texto usada por el modelo de títulos. No sustituye el escáner, el parser de episodios, SQLite ni el movimiento de archivos: esas partes siguen en Python. Si el módulo nativo no se carga, se utiliza el normalizador Python equivalente.
+
 ## Novedades de RC5.0
 
 - Amplía el catálogo local de anime, series, realities y novelas a partir de los nombres aportados para esta revisión.
