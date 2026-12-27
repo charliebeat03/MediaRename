@@ -428,7 +428,6 @@ class Database:
                 new_by_identity.setdefault(identity, []).append(video)
 
             reassociated_old_ids = set()
-            reassociated_new_paths = set()
             for identity, old_group in missing_by_identity.items():
                 new_group = new_by_identity.get(identity, ())
                 if len(old_group) != 1 or len(new_group) != 1:
@@ -451,7 +450,6 @@ class Database:
                     'context_signature': signature,
                 }
                 reassociated_old_ids.add(int(old['id']))
-                reassociated_new_paths.add(path_key(video.full_path))
 
             unresolved_missing = [
                 row for row in missing_rows if int(row['id']) not in reassociated_old_ids
