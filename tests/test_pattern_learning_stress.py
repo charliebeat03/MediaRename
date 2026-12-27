@@ -144,7 +144,7 @@ def test_seeded_novel_is_identified_and_physically_organized_end_to_end(tmp_path
     destination = tmp_path / "biblioteca"
     source.mkdir()
     destination.mkdir()
-    filename = "El Valle de Los Lobos - 0599.mp4"
+    filename = "El Valle de Los Lobos Capítulo 0599.mp4"
     path = source / filename
     path.write_bytes(b"novel-chapter-fixture")
     stat = path.stat()
