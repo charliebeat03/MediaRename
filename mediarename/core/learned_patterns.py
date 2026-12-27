@@ -124,8 +124,7 @@ def apply_pattern(filename: str, patterns: list[dict], parent_name: str | None =
             else:
                 signature_tokens.append(folded)
         signature = " ".join(signature_tokens)
-        if remaining_title and (_fold(parent_name or "") != _fold(item.get("title", ""))
-                                or item.get("title_in_filename", True)):
+        if remaining_title and _fold(parent_name or "") != _fold(item.get("title", "")):
             continue
         if item.get("signature") == signature and int(item.get("number_count", -1)) == len(numbers):
             candidates.append((item, numbers))
