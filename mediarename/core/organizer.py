@@ -28,6 +28,7 @@ class Organizer:
     def __init__(self, database):
         self.database = database
         self.skipped_already_organized = 0
+        self._template_cache = None
 
     DEFAULT_TEMPLATES = {
         'root_folder_template': '{title}',
@@ -38,6 +39,8 @@ class Organizer:
     }
 
     def _template(self, key: str) -> str:
+        if self._template_cache is not None and key in self._template_cache:
+            return self._template_cache[key]
         value = self.database.get_setting(key, self.DEFAULT_TEMPLATES[key]).strip()
         return value or self.DEFAULT_TEMPLATES[key]
 
@@ -333,9 +336,9 @@ class Organizer:
         """
         series_patterns = {'SxxExx', 'TxxExx', 'NxN', 'season_episode',
                            'chapter_season_suffix', 'season_chapter_prefix', 'loose_season_chapter',
-                           'canonical_series', 'episode_before_season',
+                           'canonical_series', 'episode_before_season', 'catalog_trailing_number',
                            'season_then_unlabelled_episode', 'numeric_season_episode', 'learned_pattern'}
-        novel_patterns = {'chapter', 'episode', 'E-number', 'canonical_novel', 'learned_pattern'}
+        novel_patterns = {'chapter', 'episode', 'E-number', 'canonical_novel', 'catalog_trailing_number', 'learned_pattern'}
         allowed_patterns = series_patterns if collection_type == 'series' else novel_patterns
         if row['matched_pattern'] not in allowed_patterns:
             return False
@@ -367,9 +370,19 @@ class Organizer:
         return False
 
     def build_plan(self, job_id: int, cancel_event=None) -> list[MovePlanItem]:
+        # Cargar las plantillas una sola vez: antes se abría SQLite varias veces
+        # por cada vídeo solo para consultar las mismas cuatro preferencias.
+        self._template_cache = {
+            key: (self.database.get_setting(key, default).strip() or default)
+            for key, default in self.DEFAULT_TEMPLATES.items()
+        }
         rows = self.database.get_organizer_candidates(job_id)
         plan: list[MovePlanItem] = []
         self.skipped_already_organized = 0
+        already_organized_ids = []
+        root_cache = {}
+        season_cache = {}
+        clean_titles = {}
         for index, row in enumerate(rows, 1):
             if cancel_event is not None and index % 100 == 0 and cancel_event.is_set():
                 raise MoveCancelled('Preparación de organización cancelada.')
@@ -386,38 +399,47 @@ class Organizer:
             safe = (bool(title) and collection_type in {'series', 'novel'} and episode is not None and int(episode) > 0
                     and (collection_type != 'series' or season is not None)
                     and (is_confirmed or is_safe_candidate) and not pending_review)
-            if safe:
-                if self._is_already_organized(row, source, title, collection_type, season):
-                    self.skipped_already_organized += 1
-                    self.database.mark_media_organized(int(row['media_id']))
-                    continue
-                clean_title = self._safe_component(format_collection_display_name(title))
-                values = {'title': clean_title, 'season': int(season or 0),
-                          'episode': int(episode), 'ext': source.suffix.lower()}
-                root_name = self._safe_component(self._template('root_folder_template').format_map(values))
-                root = self._existing_directory(Path(row['destination_path']), root_name)
-                if collection_type == 'series':
-                    season_name = self._safe_component(self._template('season_folder_template').format_map(values))
-                    folder = self._existing_directory(
-                        root, season_name, self._season_folder_aliases(clean_title, int(season))
-                    )
-                    new_name = self._template('series_filename_template').format_map(values)
-                else:
-                    folder = root
-                    new_name = self._template('novel_filename_template').format_map(values)
-                # Todos los archivos identificados como serie/novela usan la
-                # plantilla canónica, aunque el nombre de entrada ya contenga SxxExx
-                # o NxN. Así se corrigen también nombres antiguos y formatos mixtos.
-                new_name = self._safe_filename(new_name, source.suffix)
-                new_name = self._remove_fake_intermediate_extension(new_name)
-                category, reason = 'organizado', 'Identificación confirmada o candidata de confianza alta.'
-            else:
-                # Política de seguridad: los vídeos desconocidos o ambiguos NO se
-                # mueven a una carpeta de pendientes. Permanecen exactamente donde
-                # estaban hasta que el usuario confirme que son una serie o novela.
+            if not safe:
+                # Los archivos ambiguos permanecen intactos en su ubicación.
                 continue
+            media_id = int(row['media_id'])
+            if self._is_already_organized(row, source, title, collection_type, season):
+                self.skipped_already_organized += 1
+                already_organized_ids.append(media_id)
+                continue
+
+            title_key = (title, collection_type)
+            if title_key not in clean_titles:
+                clean_titles[title_key] = self._safe_component(format_collection_display_name(title))
+            clean_title = clean_titles[title_key]
+            values = {'title': clean_title, 'season': int(season or 0),
+                      'episode': int(episode), 'ext': source.suffix.lower()}
+            destination_root = Path(row['destination_path'])
+            root_name = self._safe_component(self._template('root_folder_template').format_map(values))
+            root_key = (os.path.normcase(os.path.abspath(destination_root)).casefold(), root_name.casefold())
+            if root_key not in root_cache:
+                root_cache[root_key] = self._existing_directory(destination_root, root_name)
+            root = root_cache[root_key]
+            if collection_type == 'series':
+                season_name = self._safe_component(self._template('season_folder_template').format_map(values))
+                aliases = self._season_folder_aliases(clean_title, int(season))
+                season_key = (os.path.normcase(os.path.abspath(root)).casefold(),
+                              season_name.casefold(), frozenset(aliases))
+                if season_key not in season_cache:
+                    season_cache[season_key] = self._existing_directory(root, season_name, aliases)
+                folder = season_cache[season_key]
+                new_name = self._template('series_filename_template').format_map(values)
+            else:
+                folder = root
+                new_name = self._template('novel_filename_template').format_map(values)
+            new_name = self._safe_filename(new_name, source.suffix)
+            new_name = self._remove_fake_intermediate_extension(new_name)
             destination = folder / new_name
-            plan.append(MovePlanItem(int(row['media_id']), str(source), str(destination), category, reason))
+            plan.append(MovePlanItem(media_id, str(source), str(destination), 'organizado',
+                                     'Identificación confirmada o candidata de confianza alta.'))
+
+        # Un solo commit para miles de elementos ya organizados.
+        self.database.mark_media_organized_many(already_organized_ids)
         # Colisiones internas: no se resuelve eligiendo un archivo.
         counts: dict[str, int] = {}
         for item in plan:
