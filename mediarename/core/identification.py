@@ -383,13 +383,6 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
                         'kind': alias_type,
                     })
 
-    # Fallback explícito para fansub anime: el proveedor indica que el número
-    # final es episodio aunque el título no exista aún en el catálogo local.
-    # No se inventa temporada; se deja en revisión con título y episodio detectados.
-    provider_anime = re.search(r'(?i)(?:jkanime|sub\\s+(?:español|espanol|latino)|online\\s+gratis)', str(path))
-    if not matches and provider_anime:
-        trailing = re.search(r'(?<!\\d)(?P<episode>0*\\d{1,4})
-
     matches.sort(key=lambda item: (item['start'], -(item['end'] - item['start']), -item['score']))
     # Un marcador general contenido dentro de uno más específico (Episode 03
     # dentro de Season 1 Episode 03) no constituye una segunda evidencia.
