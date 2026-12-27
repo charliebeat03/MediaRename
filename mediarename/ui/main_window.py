@@ -549,7 +549,6 @@ class MainWindow(QMainWindow):
         central=QWidget(); central.setLayout(root); self.setCentralWidget(central)
     def _refresh_data(self):
         """Consulta SQLite y disco otra vez, sin conservar el resultado viejo en memoria."""
-        try:
             pending = self.database.list_pending_reviews()
             rows = self.database.get_latest_scan_candidates()
             self.review_btn.setEnabled(bool(pending))
