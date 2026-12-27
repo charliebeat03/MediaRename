@@ -648,7 +648,8 @@ class Database:
             # posiciones numéricas en futuras series o novelas.
             from mediarename.core.learned_patterns import build_pattern, encode_pattern
             learned_pattern = build_pattern(review['original_name'], title, collection_type, season, episode,
-                context_title=Path(review['current_path']).parent.name, source_title=automatic_alias)
+                context_title=title if save_alias and save_alias.strip() else Path(review['current_path']).parent.name,
+                source_title=automatic_alias)
             logging.getLogger('mediarename.learning').debug('Aprendizaje construido: archivo=%r alias_auto=%r alias_user=%r pattern=%r', review['original_name'], automatic_alias, save_alias, learned_pattern)
             if learned_pattern:
                 db.execute("""INSERT INTO learned_rules(scope,collection_id,rule_type,rule_value)
