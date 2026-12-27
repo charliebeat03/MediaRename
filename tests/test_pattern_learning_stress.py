@@ -169,6 +169,8 @@ def test_seeded_novel_is_identified_and_physically_organized_end_to_end(tmp_path
     with db.connect() as conn:
         row = conn.execute("SELECT current_path,status FROM media_files WHERE id=1").fetchone()
     assert row["current_path"] == str(final) and row["status"] == "organized"
+    assert organizer.build_plan(job) == []
+    assert organizer.skipped_already_organized == 1
 
 
 def test_learned_anime_season_pattern_is_persisted_and_organizes_next_chapter(tmp_path):
@@ -223,3 +225,71 @@ def test_learned_anime_season_pattern_is_persisted_and_organizes_next_chapter(tm
     final = destination / "Demon Slayer" / "Demon Slayer T1" / "09-Demon Slayer T1.mkv"
     assert final.read_bytes() == b"anime-chapter-9"
     assert not second_path.exists()
+    assert organizer.build_plan(second_job) == []
+    assert organizer.skipped_already_organized == 1
+
+
+def test_stress_full_pipeline_10k_mixed_novels_and_series(tmp_path):
+    """Carga real de escaneo, identificación, SQLite, planificación y movimiento.
+
+    MEDIARENAME_STRESS_COUNT=20000 permite repetir el mismo ensayo con 20k.
+    En el runner Windows de CI se reduce a 200 para validar el sistema de archivos.
+    """
+    import os
+    import time
+    from mediarename.core.scanner import VideoScanner
+
+    count = int(os.environ.get(
+        "MEDIARENAME_STRESS_COUNT",
+        "200" if os.environ.get("MEDIARENAME_CI_WINDOWS") == "1" else "10000",
+    ))
+    source = tmp_path / "biblioteca_entrada"
+    destination = tmp_path / "biblioteca_salida"
+    source.mkdir()
+    destination.mkdir()
+    db = Database(tmp_path / "full-stress.sqlite")
+    aliases = OptionalTitleModel(db).alias_details()
+
+    started = time.perf_counter()
+    for number in range(1, count + 1):
+        if number % 2:
+            name = f"Banshee S01E{(number + 1) // 2:04d}.mkv"
+        else:
+            name = f"El Valle de Los Lobos - {(number // 2):04d}.mp4"
+        (source / name).write_bytes(b"x")
+    created_at = time.perf_counter()
+
+    job = db.start_scan(str(source), str(destination))
+    scan = VideoScanner().scan(str(source))
+    assert len(scan.videos) == count and not scan.warnings
+    scanned_at = time.perf_counter()
+    db.store_scan(job, scan.videos, scan.warnings)
+    identifications = [
+        identify(video.full_path, aliases=aliases)
+        for video in scan.videos
+    ]
+    assert all(item.status == "auto_candidate" for item in identifications)
+    db.save_identifications(job, identifications)
+    db.finish_scan(job, count, "completed")
+    identified_at = time.perf_counter()
+
+    organizer = Organizer(db)
+    plan = organizer.build_plan(job)
+    assert len(plan) == count
+    moved, failures = organizer.execute(plan)
+    assert moved == count and failures == []
+    finished_at = time.perf_counter()
+
+    assert len(list(destination.rglob("*.mkv"))) == (count + 1) // 2
+    assert len(list(destination.rglob("*.mp4"))) == count // 2
+    with db.connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM file_operations WHERE status='completed'").fetchone()[0] == count
+        assert conn.execute("SELECT COUNT(*) FROM media_files WHERE status='organized'").fetchone()[0] == count
+    print(
+        "MEDI RENAME PERF "
+        f"count={count} create={created_at-started:.2f}s "
+        f"scan={scanned_at-created_at:.2f}s "
+        f"identify_db={identified_at-scanned_at:.2f}s "
+        f"organize={finished_at-identified_at:.2f}s "
+        f"total={finished_at-started:.2f}s"
+    )
