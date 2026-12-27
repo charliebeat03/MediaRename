@@ -528,7 +528,13 @@ class Database:
             automatic_alias = extract_title_candidate(review['original_name'])
             aliases_to_save = [automatic_alias]
             if save_alias and save_alias.strip():
-                aliases_to_save.append(save_alias.strip())
+                user_alias = save_alias.strip()
+                aliases_to_save.append(user_alias)
+                # Si el usuario pegó el nombre completo del archivo, guardar
+                # también el título limpio que se puede comparar al escanear.
+                parsed_user_alias = extract_title_candidate(user_alias)
+                if parsed_user_alias and normalize_collection_name(parsed_user_alias) != normalize_collection_name(user_alias):
+                    aliases_to_save.append(parsed_user_alias)
             for alias in dict.fromkeys(value for value in aliases_to_save if value):
                 alias_norm = normalize_collection_name(alias)
                 if alias_norm:
@@ -543,7 +549,7 @@ class Database:
             # posiciones numéricas en futuras series o novelas.
             from mediarename.core.learned_patterns import build_pattern, encode_pattern
             learned_pattern = build_pattern(review['original_name'], title, collection_type, season, episode,
-                context_title=Path(review['current_path']).parent.name)
+                context_title=Path(review['current_path']).parent.name, source_title=automatic_alias)
             if learned_pattern:
                 db.execute("""INSERT INTO learned_rules(scope,collection_id,rule_type,rule_value)
                     VALUES('global',NULL,'filename_pattern',?)""",
