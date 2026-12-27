@@ -379,88 +379,162 @@ class Database:
             return int(cur.lastrowid)
 
     def store_scan(self, job_id: int, videos, warnings, context_signatures: dict[str, str] | None = None, cancel_event=None):
-        """Actualiza la caché y devuelve solo vídeos nuevos, modificados o sin identificar.
+        """Actualiza la caché en O(n) y devuelve vídeos nuevos, modificados o sin identificar.
 
-        No depende de UNIQUE(current_path): las bases C# 0.1 no tenían ese índice.
+        Las reasociaciones por renombrado manual solo se hacen cuando tamaño+mtime
+        identifican exactamente un origen ausente y un archivo nuevo.
         """
         pending_identification = []
+        signatures = context_signatures or {}
+
+        def path_key(value):
+            return os.path.normcase(os.path.abspath(os.fspath(value)))
+
         with self.connect() as db:
-            # Sincroniza registros previos con el árbol real. Si el usuario
-            # renombró/movió manualmente un archivo, intentamos recuperar su
-            # identidad por tamaño+mtime solo cuando la coincidencia es única.
             scan = db.execute('SELECT source_path FROM scan_jobs WHERE id=?', (job_id,)).fetchone()
             source_root = Path(scan['source_path']).resolve() if scan else None
-            observed = {os.path.normcase(os.path.abspath(v.full_path)) for v in videos}
-            if source_root:
-                old_rows = db.execute(
-                    'SELECT id,current_path,file_size,modified_utc,original_name FROM media_files'
-                ).fetchall()
-                missing_rows = []
+            root_key = path_key(source_root) if source_root else None
+            observed = {path_key(video.full_path) for video in videos}
+
+            # Una sola lectura de rutas existentes. El mapa evita una consulta
+            # SQLite por cada archivo al recorrer bibliotecas grandes.
+            old_rows = db.execute(
+                'SELECT id,current_path,file_size,modified_utc,original_name FROM media_files ORDER BY id DESC'
+            ).fetchall()
+            existing_by_path = {}
+            for row in old_rows:
+                existing_by_path.setdefault(path_key(row['current_path']), row)
+
+            missing_rows = []
+            if root_key:
                 for row in old_rows:
+                    key = path_key(row['current_path'])
                     try:
-                        Path(row['current_path']).resolve().relative_to(source_root)
-                    except (ValueError, OSError):
+                        if os.path.commonpath((key, root_key)) != root_key:
+                            continue
+                    except ValueError:
                         continue
-                    key = os.path.normcase(os.path.abspath(row['current_path']))
-                    if key not in observed and not Path(row['current_path']).exists():
+                    if key not in observed and not os.path.lexists(row['current_path']):
                         missing_rows.append(row)
-                new_videos = [v for v in videos if not db.execute(
-                    'SELECT 1 FROM media_files WHERE current_path=? LIMIT 1', (v.full_path,)
-                ).fetchone()]
-                for old in missing_rows:
-                    matches = [v for v in new_videos if v.size_bytes == old['file_size']
-                               and v.modified_utc == old['modified_utc']]
-                    reverse_matches = [x for x in missing_rows if x['file_size'] == old['file_size']
-                                       and x['modified_utc'] == old['modified_utc']]
-                    if len(matches) == 1 and len(reverse_matches) == 1:
-                        video = matches[0]
-                        db.execute('UPDATE media_files SET scan_job_id=?,original_path=?,current_path=?,original_name=?,extension=?,context_signature=?,status=? WHERE id=?',
-                                   (job_id, video.full_path, video.full_path, video.file_name,
-                                    video.extension, (context_signatures or {}).get(video.full_path, ''),
-                                    'scanned', old['id']))
-                        db.execute('UPDATE review_items SET status=? WHERE media_file_id=? AND status=?',
-                                   ('pending', old['id'], 'stale'))
-                        new_videos.remove(video)
-                        missing_rows.remove(old)
-                for old in missing_rows:
-                    db.execute("UPDATE media_files SET status='missing_on_disk' WHERE id=?", (old['id'],))
-                    db.execute("UPDATE review_items SET status='stale' WHERE media_file_id=? AND status='pending'", (old['id'],))
-                logging.getLogger('mediarename.scan').info(
-                    'Reconciliación de caché: job=%s renombrados_reasociados=%s registros_ausentes=%s',
-                    job_id, len(old_rows) - len(missing_rows) - len(new_videos), len(missing_rows))
+
+            new_videos = [video for video in videos if path_key(video.full_path) not in existing_by_path]
+            missing_by_identity = {}
+            new_by_identity = {}
+            for row in missing_rows:
+                identity = (int(row['file_size']), str(row['modified_utc']))
+                missing_by_identity.setdefault(identity, []).append(row)
+            for video in new_videos:
+                identity = (int(video.size_bytes), str(video.modified_utc))
+                new_by_identity.setdefault(identity, []).append(video)
+
+            reassociated_old_ids = set()
+            reassociated_new_paths = set()
+            for identity, old_group in missing_by_identity.items():
+                new_group = new_by_identity.get(identity, ())
+                if len(old_group) != 1 or len(new_group) != 1:
+                    continue
+                old, video = old_group[0], new_group[0]
+                signature = signatures.get(video.full_path, '')
+                db.execute(
+                    """UPDATE media_files SET scan_job_id=?,original_path=?,current_path=?,
+                       original_name=?,extension=?,context_signature=?,status='scanned' WHERE id=?""",
+                    (job_id, video.full_path, video.full_path, video.file_name,
+                     video.extension, signature, old['id']),
+                )
+                db.execute(
+                    "UPDATE review_items SET status='pending' WHERE media_file_id=? AND status='stale'",
+                    (old['id'],),
+                )
+                existing_by_path[path_key(video.full_path)] = {
+                    'id': old['id'], 'current_path': video.full_path,
+                    'file_size': old['file_size'], 'modified_utc': old['modified_utc'],
+                    'context_signature': signature,
+                }
+                reassociated_old_ids.add(int(old['id']))
+                reassociated_new_paths.add(path_key(video.full_path))
+
+            unresolved_missing = [
+                row for row in missing_rows if int(row['id']) not in reassociated_old_ids
+            ]
+            if unresolved_missing:
+                db.executemany(
+                    "UPDATE media_files SET status='missing_on_disk' WHERE id=?",
+                    [(int(row['id']),) for row in unresolved_missing],
+                )
+                db.executemany(
+                    "UPDATE review_items SET status='stale' WHERE media_file_id=? AND status='pending'",
+                    [(int(row['id']),) for row in unresolved_missing],
+                )
+
+            identified_ids = {
+                int(row['media_file_id'])
+                for row in db.execute('SELECT media_file_id FROM identification_results').fetchall()
+            }
+            update_rows = []
+            insert_rows = []
+            changed_media_ids = []
             for index, video in enumerate(videos, 1):
-                if cancel_event is not None and index % 50 == 0 and cancel_event.is_set():
+                if cancel_event is not None and index % 100 == 0 and cancel_event.is_set():
                     raise DatabaseCancelled('Escaneo cancelado durante el registro de archivos.')
-                existing = db.execute(
-                    'SELECT id, file_size, modified_utc, context_signature FROM media_files WHERE current_path=? ORDER BY id DESC LIMIT 1',
-                    (video.full_path,)
-                ).fetchone()
+                key = path_key(video.full_path)
+                signature = signatures.get(video.full_path, '')
+                existing = existing_by_path.get(key)
                 if existing:
-                    media_id = existing['id']
-                    signature = (context_signatures or {}).get(video.full_path, '')
-                    unchanged = (existing['file_size'] == video.size_bytes and
-                                 existing['modified_utc'] == video.modified_utc and
-                                 existing['context_signature'] == signature)
-                    has_identification = db.execute(
-                        'SELECT 1 FROM identification_results WHERE media_file_id=?', (media_id,)
-                    ).fetchone() is not None
-                    db.execute("""UPDATE media_files SET scan_job_id=?, original_path=?, original_name=?,
-                        extension=?, file_size=?, modified_utc=?, context_signature=?, status='scanned' WHERE id=?""",
-                        (job_id, video.full_path, video.file_name, video.extension,
-                         video.size_bytes, video.modified_utc, signature, media_id))
-                    if not unchanged or not has_identification:
-                        db.execute('DELETE FROM identification_results WHERE media_file_id=?', (media_id,))
-                        db.execute("UPDATE review_items SET status='stale' WHERE media_file_id=? AND status='pending'", (media_id,))
+                    media_id = int(existing['id'])
+                    unchanged = (
+                        int(existing['file_size']) == int(video.size_bytes)
+                        and str(existing['modified_utc']) == str(video.modified_utc)
+                        and str(existing.get('context_signature', '') if isinstance(existing, dict)
+                                else existing['context_signature'] if 'context_signature' in existing.keys() else '') == signature
+                    )
+                    update_rows.append((
+                        job_id, video.full_path, video.file_name, video.extension,
+                        video.size_bytes, video.modified_utc, signature, media_id,
+                    ))
+                    if not unchanged or media_id not in identified_ids:
                         pending_identification.append(video)
+                        changed_media_ids.append(media_id)
                 else:
-                    db.execute("""INSERT INTO media_files(scan_job_id,original_path,current_path,original_name,
-                        extension,file_size,modified_utc,context_signature,status) VALUES(?,?,?,?,?,?,?,?,'scanned')""",
-                        (job_id, video.full_path, video.full_path, video.file_name,
-                         video.extension, video.size_bytes, video.modified_utc,
-                         (context_signatures or {}).get(video.full_path, '')))
+                    insert_rows.append((
+                        job_id, video.full_path, video.full_path, video.file_name,
+                        video.extension, video.size_bytes, video.modified_utc, signature,
+                    ))
                     pending_identification.append(video)
-            db.executemany('INSERT INTO scan_job_warnings(scan_job_id,message) VALUES(?,?)',
-                           [(job_id, warning) for warning in warnings])
+
+            if update_rows:
+                db.executemany(
+                    """UPDATE media_files SET scan_job_id=?,original_path=?,original_name=?,
+                       extension=?,file_size=?,modified_utc=?,context_signature=?,status='scanned'
+                       WHERE id=?""",
+                    update_rows,
+                )
+            if insert_rows:
+                db.executemany(
+                    """INSERT INTO media_files(scan_job_id,original_path,current_path,original_name,
+                       extension,file_size,modified_utc,context_signature,status)
+                       VALUES(?,?,?,?,?,?,?,?, 'scanned')""",
+                    insert_rows,
+                )
+            if changed_media_ids:
+                db.executemany(
+                    "DELETE FROM identification_results WHERE media_file_id=?",
+                    [(media_id,) for media_id in changed_media_ids],
+                )
+                db.executemany(
+                    "UPDATE review_items SET status='stale' WHERE media_file_id=? AND status='pending'",
+                    [(media_id,) for media_id in changed_media_ids],
+                )
+            if warnings:
+                db.executemany(
+                    'INSERT INTO scan_job_warnings(scan_job_id,message) VALUES(?,?)',
+                    [(job_id, warning) for warning in warnings],
+                )
+
+            logging.getLogger('mediarename.scan').info(
+                'Caché optimizada: job=%s vídeos=%s reasociados=%s ausentes=%s nuevos_o_modificados=%s',
+                job_id, len(videos), len(reassociated_old_ids), len(unresolved_missing),
+                len(pending_identification),
+            )
         return pending_identification
 
     def reconcile_database_with_disk(self, source_root: str | Path | None = None):
