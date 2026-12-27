@@ -378,6 +378,22 @@ class Database:
             cur = db.execute('INSERT INTO scan_jobs(source_path,destination_path,status) VALUES(?,?,?)', (str(Path(source).resolve()), str(Path(destination).resolve()), 'running'))
             return int(cur.lastrowid)
 
+    def get_cached_scan_titles(self):
+        """Lee de una vez los títulos ya validados para reutilizarlos en reescaneos idénticos."""
+        with self.connect() as db:
+            rows = db.execute(
+                """SELECT m.current_path,m.file_size,m.modified_utc,m.context_signature,
+                          i.title_candidate,i.status AS identification_status
+                   FROM media_files m
+                   LEFT JOIN identification_results i ON i.media_file_id=m.id
+                   WHERE m.status NOT IN ('missing_on_disk','deleted')
+                   ORDER BY m.id DESC"""
+            ).fetchall()
+        cached = {}
+        for row in rows:
+            cached.setdefault(row['current_path'], dict(row))
+        return cached
+
     def store_scan(self, job_id: int, videos, warnings, context_signatures: dict[str, str] | None = None, cancel_event=None):
         """Actualiza la caché en O(n) y devuelve vídeos nuevos, modificados o sin identificar.
 
