@@ -206,3 +206,20 @@ def test_learned_pattern_handles_distorted_provider_alias_and_extension_noise():
     assert result["title"] == "Demon Slayer"
     assert result["season"] == 1
     assert result["episode"] == 9
+
+
+def test_distorted_provider_learning_requires_confirmed_collection_folder():
+    pattern = build_pattern(
+        "#deeeemonssslayerrrssss-08 Sub Español Online gratis — JkAnime.mkv",
+        "Demon Slayer", "series", 1, 8,
+        context_title="Demon Slayer", source_title="deeeemonssslayerrrssss",
+    )
+    assert pattern is not None
+    assert apply_pattern(
+        "#deeeemonssslayerrrssss-09 Sub Español Online gratis — JkAnime.mkv",
+        [pattern], parent_name="Demon Slayer"
+    )["episode"] == 9
+    assert apply_pattern(
+        "#deeeemonssslayerrrssss-09 Sub Español Online gratis — JkAnime.mkv",
+        [pattern], parent_name="Another Anime"
+    ) is None
