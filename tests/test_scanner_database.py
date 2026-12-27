@@ -206,3 +206,46 @@ def test_manual_rename_reconciles_existing_cache_record(tmp_path):
     assert rows[0]['current_path'] == str(new)
     assert rows[0]['original_name'] == new.name
     assert rows[0]['scan_job_id'] == second_job
+
+
+def test_manual_refresh_does_not_stale_review_before_rename_reconciliation(tmp_path):
+    from mediarename.core.models import VideoFile, Identification
+
+    source = tmp_path / "anime"
+    source.mkdir()
+    old_path = source / "provider-name-08.mkv"
+    new_path = source / "Demon Slayer T1 - 08.mkv"
+    old_path.write_bytes(b"same-media-content")
+    stamp = "2026-12-27T00:00:00+00:00"
+    size = old_path.stat().st_size
+    db = Database(tmp_path / "review-rename.sqlite")
+    first_job = db.start_scan(str(source), str(tmp_path / "output"))
+    db.store_scan(first_job, [
+        VideoFile(str(old_path), old_path.name, ".mkv", size, stamp)
+    ], [])
+    db.save_identifications(first_job, [
+        Identification(str(old_path), "Demon Slayer", None, 8, "series",
+                       "anime_provider_episode", 55, "review", ("Confirmar",))
+    ])
+    assert len(db.list_pending_reviews()) == 1
+
+    old_path.rename(new_path)
+    # La actualización de pantalla oculta temporalmente la ruta ausente,
+    # pero no invalida el pendiente: el siguiente escaneo puede reasociarlo.
+    assert db.list_pending_reviews() == []
+    with db.connect() as conn:
+        state = conn.execute("SELECT status FROM review_items").fetchone()["status"]
+    assert state == "pending"
+
+    second_job = db.start_scan(str(source), str(tmp_path / "output"))
+    db.store_scan(second_job, [
+        VideoFile(str(new_path), new_path.name, ".mkv", size, stamp)
+    ], [])
+    pending = db.list_pending_reviews()
+    assert len(pending) == 1
+    assert pending[0]["current_path"] == str(new_path)
+    with db.connect() as conn:
+        rows = conn.execute("SELECT id,current_path FROM media_files").fetchall()
+        assert len(rows) == 1
+        assert rows[0]["current_path"] == str(new_path)
+        assert conn.execute("SELECT status FROM review_items").fetchone()["status"] == "pending"
