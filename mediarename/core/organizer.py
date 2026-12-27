@@ -470,25 +470,53 @@ class Organizer:
         return errors
 
     def execute(self, plan: list[MovePlanItem], progress_callback=None, cancel_event=None, copy_progress_callback=None) -> tuple[int, list[str]]:
+        if not plan:
+            return 0, []
         errors = self.validate_plan(plan, cancel_event)
         if errors:
             return 0, errors
+
+        # Registrar todas las operaciones en un único commit antes del primer
+        # movimiento. Si el proceso cae, recover_interrupted reconcilia cada fila
+        # running mirando las rutas reales. Los commits de resultado se agrupan.
+        operation_ids = self.database.begin_file_operations(plan)
         moved = 0
         failures = []
-        total = max(1, len(plan))
+        completed_batch = []
+        failed_batch = []
+        batch_size = 100
+        total = len(plan)
+
+        def flush_batches():
+            nonlocal completed_batch, failed_batch
+            if completed_batch:
+                self.database.complete_file_operations(completed_batch)
+                completed_batch = []
+            if failed_batch:
+                self.database.fail_file_operations(failed_batch)
+                failed_batch = []
+
+        def cancel_remaining(start_index):
+            flush_batches()
+            remaining = []
+            for pending in plan[start_index:]:
+                operation_id = operation_ids.get(int(pending.media_id))
+                if operation_id is not None:
+                    remaining.append((operation_id,
+                        'Cancelado por el usuario antes de iniciar el movimiento; el origen se conserva.',
+                        'cancelled'))
+            if remaining:
+                self.database.fail_file_operations(remaining)
+
         for index, item in enumerate(plan, 1):
             if cancel_event is not None and cancel_event.is_set():
+                cancel_remaining(index - 1)
                 raise MoveCancelled('Organización cancelada por el usuario.')
             if progress_callback:
-                progress_callback(index - 1, len(plan))
-            if item.category == 'conflicto':
-                failures.append(f'{item.source}: {item.reason}')
-                if progress_callback:
-                    progress_callback(index, len(plan))
-                continue
+                progress_callback(index - 1, total)
+
             source, destination = Path(item.source), Path(item.destination)
-            operation_id = self.database.begin_file_operation(item.media_id, str(source), str(destination))
-            physical_move_completed = False
+            operation_id = operation_ids[int(item.media_id)]
             try:
                 if Organizer._has_unsafe_parent(source) or Organizer._has_unsafe_parent(destination):
                     raise OSError('La ruta contiene un directorio padre simbólico, junction o no verificable.')
@@ -499,67 +527,37 @@ class Organizer:
                     raise OSError('El directorio de destino cambió o contiene un enlace simbólico.')
                 if Organizer._path_exists(destination):
                     raise FileExistsError('El destino apareció durante la operación; no se sobrescribió.')
+
                 def report_copy(done, total_bytes):
                     if copy_progress_callback is not None:
-                        copy_progress_callback(index, len(plan), done, total_bytes, source.name)
+                        copy_progress_callback(index, total, done, total_bytes, source.name)
+
                 self._move_without_overwrite(source, destination, cancel_event, report_copy)
-                physical_move_completed = True
-                self.database.complete_file_operation(operation_id, item.media_id, str(destination))
+                completed_batch.append((operation_id, item.media_id, str(destination)))
                 moved += 1
-            except MoveCancelled as exc:
-                if physical_move_completed:
-                    # Una excepción con tipo MoveCancelled también puede proceder
-                    # de la sincronización SQLite posterior al movimiento físico.
-                    # En ese punto ya no es correcto etiquetar la operación como
-                    # cancelada: el archivo está en destino y debe reconciliarse.
-                    detail = (
-                        'El movimiento físico terminó, pero no se pudo sincronizar SQLite. '
-                        'La operación permanece pendiente para recuperación automática. '
-                        f'Detalle: {exc}'
-                    )
-                    try:
-                        self.database.mark_operation_sync_pending(operation_id, detail)
-                    except Exception:
-                        # El estado running persistido permite reconciliar al reiniciar.
-                        pass
-                    failures.append(
-                        f'{source}: el archivo se movió, pero falta sincronizar el registro; '
-                        'se recuperará desde el historial al volver a abrir MediaRename.'
-                    )
-                else:
-                    self.database.fail_file_operation(
-                        operation_id,
-                        'Cancelado por el usuario; archivo original conservado cuando no se había completado el movimiento.',
-                        status='cancelled',
-                    )
-                    raise
+            except MoveCancelled:
+                failed_batch.append((operation_id,
+                    'Cancelado por el usuario; el archivo original se conserva.', 'cancelled'))
+                failures.append(f'{source}: movimiento cancelado; archivo original conservado.')
+                cancel_remaining(index)
+                raise
             except Exception as exc:
-                if physical_move_completed:
-                    detail = (
-                        'El movimiento físico terminó, pero no se pudo sincronizar SQLite. '
-                        'La operación permanece pendiente para recuperación automática. '
-                        f'Detalle: {exc}'
-                    )
-                    try:
-                        self.database.mark_operation_sync_pending(operation_id, detail)
-                    except Exception:
-                        # Si SQLite sigue temporalmente inaccesible, el estado running
-                        # ya persistido permite reconciliar la operación al reiniciar.
-                        pass
-                    failures.append(
-                        f'{source}: el archivo se movió, pero falta sincronizar el registro; '
-                        'se recuperará desde el historial al volver a abrir MediaRename.'
-                    )
-                else:
-                    needs_review = Organizer._paths_require_review(source, destination)
-                    status = 'needs_review' if needs_review else 'failed'
-                    self.database.fail_file_operation(operation_id, str(exc), status=status)
-                    failures.append(
-                        f'{source}: {exc}' +
-                        (' (estado de rutas ambiguo o inseguro; requiere revisión manual)' if needs_review else '')
-                    )
+                needs_review = Organizer._paths_require_review(source, destination)
+                status = 'needs_review' if needs_review else 'failed'
+                failed_batch.append((operation_id, str(exc), status))
+                failures.append(
+                    f'{source}: {exc}' +
+                    (' (estado de rutas ambiguo o inseguro; requiere revisión manual)' if needs_review else '')
+                )
+
+            # Evita dos transacciones por cada archivo. Un lote corto mantiene
+            # pequeñas las ventanas de recuperación tras una interrupción.
+            if len(completed_batch) >= batch_size or len(failed_batch) >= batch_size:
+                flush_batches()
             if progress_callback:
-                progress_callback(index, len(plan))
+                progress_callback(index, total)
+
+        flush_batches()
         return moved, failures
 
     def reverse(self, operation_id: int) -> tuple[bool, str]:
