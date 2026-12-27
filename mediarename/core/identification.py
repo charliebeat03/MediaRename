@@ -132,8 +132,14 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
     # Proveedor anime: reconoce el episodio aunque el título no esté en el catálogo.
     # El título queda en revisión si no se ha confirmado temporada; no se inventan datos.
     provider_pattern = r'(?i)(?:^|[\s._-])(?:sub\s*espa[nñ]ol|espa[nñ]ol|latino|online\s*gratis|jkanime)(?:$|[\s._-])'
-    provider_episode = re.search(provider_pattern, provider_source)
-    if provider_episode:
+    explicit_season = re.search(
+        r'(?i)(?:\\b(?:season|temporada|s|t)\\s*0*\\d{1,2}\\b|'
+        r'\\b\\d{1,2}\\s*[xX]\\s*\\d{1,4}\\b|'
+        r'\\bS\\d{1,2}\\s*E\\d{1,4}\\b|'
+        r'\\b\\d{1,2}(?:st|nd|rd|th)\\s+season\\b)',
+        provider_source,
+    )
+    provider_episode = re.search(provider_pattern, provider_source) if not explicit_season else None
         # Solo acepta números junto al título antes del marcador o después
         # del marcador del proveedor. Evita tomar años/calidad al azar.
         marker = r'(?:sub\s*espa[nñ]ol|espa[nñ]ol|latino|online\s*gratis|jkanime)'
