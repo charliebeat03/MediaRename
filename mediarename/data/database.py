@@ -399,7 +399,7 @@ class Database:
             # Una sola lectura de rutas existentes. El mapa evita una consulta
             # SQLite por cada archivo al recorrer bibliotecas grandes.
             old_rows = db.execute(
-                'SELECT id,current_path,file_size,modified_utc,original_name FROM media_files ORDER BY id DESC'
+                'SELECT id,current_path,file_size,modified_utc,original_name,context_signature FROM media_files ORDER BY id DESC'
             ).fetchall()
             existing_by_path = {}
             for row in old_rows:
@@ -484,8 +484,7 @@ class Database:
                     unchanged = (
                         int(existing['file_size']) == int(video.size_bytes)
                         and str(existing['modified_utc']) == str(video.modified_utc)
-                        and str(existing.get('context_signature', '') if isinstance(existing, dict)
-                                else existing['context_signature'] if 'context_signature' in existing.keys() else '') == signature
+                        and str(existing['context_signature'] or '') == signature
                     )
                     update_rows.append((
                         job_id, video.full_path, video.file_name, video.extension,
