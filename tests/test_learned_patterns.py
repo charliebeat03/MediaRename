@@ -155,6 +155,33 @@ def test_same_layout_for_different_collections_is_not_a_conflict(tmp_path):
     assert all(not item["conflict"] for item in db.list_learned_patterns())
 
 
+
+def test_provider_pattern_survives_confirmation_and_database_reopen(tmp_path):
+    db_path = tmp_path / "provider-learning.sqlite"
+    source_dir = tmp_path / "Demon Slayer"
+    source_dir.mkdir()
+    filename = "#deeeemonssslayerrrssss-08 Sub Español Online gratis — JkAnime.mkv"
+    source = source_dir / filename
+    source.write_bytes(b"anime")
+    stat = source.stat()
+    video = VideoFile(str(source), source.name, source.suffix, stat.st_size, str(stat.st_mtime_ns))
+    db = Database(db_path)
+    job = db.start_scan(str(source_dir), str(tmp_path / "organized"))
+    db.store_scan(job, [video], [])
+    from mediarename.core.identification import identify
+    db.save_identifications(job, [identify(str(source))])
+    review = db.list_pending_reviews()[0]
+    db.resolve_review(review["review_id"], title="Demon Slayer", collection_type="series",
+                      season=1, episode=8, save_alias=filename)
+    reopened = Database(db_path)
+    model = OptionalTitleModel(reopened)
+    result = model.identify_from_learned_pattern(
+        "#deeeemonssslayerrrssss-09 Sub Español Online gratis — JkAnime.mkv",
+        parent_name="Demon Slayer",
+    )
+    assert result is not None
+    assert (result["title"], result["season"], result["episode"]) == ("Demon Slayer", 1, 9)
+
 def test_anime_learning_persists_after_database_reopen_and_matches_next_episode(tmp_path):
     db_path = tmp_path / "anime-learning-reopen.db"
     source_dir = tmp_path / "anime-input"
