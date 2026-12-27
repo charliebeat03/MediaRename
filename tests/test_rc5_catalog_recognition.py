@@ -258,3 +258,16 @@ def test_learning_user_pasted_full_filename_creates_clean_alias(tmp_path):
     aliases = OptionalTitleModel(db).alias_details()
     from mediarename.core.identification import normalize_collection_name, extract_title_candidate
     assert aliases[normalize_collection_name(extract_title_candidate(filename))] == ("Demon Slayer", "series")
+
+
+def test_unknown_jkanime_title_gets_episode_and_series_type_without_guessing_season():
+    item = identify(
+        "/videos/Anime Nuevo Arco Especial 012 Sub Español Online gratis — JkAnime.mkv",
+        aliases=_aliases(),
+    )
+    assert item.title == "Anime Nuevo Arco Especial"
+    assert item.collection_type == "series"
+    assert item.season is None
+    assert item.episode == 12
+    assert item.status == "review"
+    assert "temporada" not in " ".join(item.reasons).casefold()
