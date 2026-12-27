@@ -488,10 +488,30 @@ class Organizer:
         total = len(plan)
 
         def flush_batches():
-            nonlocal completed_batch, failed_batch
+            nonlocal completed_batch, failed_batch, moved
             if completed_batch:
-                self.database.complete_file_operations(completed_batch)
+                batch = completed_batch
                 completed_batch = []
+                try:
+                    self.database.complete_file_operations(batch)
+                    moved += len(batch)
+                except Exception as exc:
+                    # El movimiento físico ya ocurrió. Dejar la fila running
+                    # permite recuperar por presencia/tamaño al reiniciar.
+                    for operation_id, media_id, destination in batch:
+                        detail = (
+                            'El movimiento físico terminó, pero no se pudo sincronizar SQLite. '
+                            'La operación permanece pendiente para recuperación automática. '
+                            f'Detalle: {exc}'
+                        )
+                        try:
+                            self.database.mark_operation_sync_pending(operation_id, detail)
+                        except Exception:
+                            pass
+                        failures.append(
+                            f'{destination}: archivo movido, pero falta sincronizar SQLite; '
+                            'se recuperará desde el historial al volver a abrir MediaRename.'
+                        )
             if failed_batch:
                 self.database.fail_file_operations(failed_batch)
                 failed_batch = []
@@ -534,7 +554,6 @@ class Organizer:
 
                 self._move_without_overwrite(source, destination, cancel_event, report_copy)
                 completed_batch.append((operation_id, item.media_id, str(destination)))
-                moved += 1
             except MoveCancelled:
                 failed_batch.append((operation_id,
                     'Cancelado por el usuario; el archivo original se conserva.', 'cancelled'))
