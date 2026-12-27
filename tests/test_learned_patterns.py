@@ -168,11 +168,10 @@ def test_anime_learning_persists_after_database_reopen_and_matches_next_episode(
     db = Database(db_path)
     job = db.start_scan(str(source_dir), str(tmp_path / "output"))
     db.store_scan(job, [video], [])
-    db.save_identifications(job, [
-        Identification(str(source), None, None, None, "unknown", None, 0,
-                       "review", ("Needs manual confirmation",))
-    ])
+    from mediarename.core.identification import identify
+    db.save_identifications(job, [identify(str(source))])
     review = db.list_pending_reviews()[0]
+    assert review["episode_number"] == 8
     db.resolve_review(review["review_id"], title="Demon Slayer", collection_type="series",
                       season=1, episode=8, save_alias=filename)
 
