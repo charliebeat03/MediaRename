@@ -132,7 +132,7 @@ def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple
     # El título queda en revisión si no se ha confirmado temporada; no se inventan datos.
     provider_episode = re.search(r'(?i)(?:^|[\\s._-])(?:sub\\s*espa[nñ]ol|espa[nñ]ol|latino|online\\s*gratis|jkanime)(?:$|[\\s._-])', name)
     if provider_episode:
-        episode_match = re.search(r'(?i)(?:[-_. ]|\\b)(?P<episode>0*\\d{1,4})(?:[-_. ]|\\b)', name)
+        episode_match = re.search(r'(?i)(?:[-_. ]|\\b)(?P<episode>0*\\d{1,4})(?:[-_. ]|\\b)', name)\n        if not episode_match:\n            episode_match = re.search(r'(?i)(?:sub\\s*espa[nñ]ol|espa[nñ]ol|latino|online\\s*gratis|jkanime).*?(?P<episode>0*\\d{1,4})', name)
         if episode_match:
             episode = int(episode_match.group('episode'))
             title = extract_title_candidate(str(path))
