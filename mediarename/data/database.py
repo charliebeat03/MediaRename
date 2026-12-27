@@ -1,5 +1,6 @@
 from __future__ import annotations
 import sqlite3
+import logging
 from pathlib import Path
 from contextlib import contextmanager
 
@@ -494,6 +495,7 @@ class Database:
         normalized = normalize_collection_name(title)
         if not normalized:
             raise ValueError('El título no contiene caracteres válidos.')
+        logging.getLogger('mediarename.learning').info('Confirmación manual: review_id=%s title=%r type=%s season=%r episode=%s alias=%r', review_id, title, collection_type, season, episode, save_alias)
         with self.connect() as db:
             review = db.execute("""SELECT r.media_file_id, m.original_name, m.current_path FROM review_items r
                 JOIN media_files m ON m.id=r.media_file_id
@@ -550,10 +552,14 @@ class Database:
             from mediarename.core.learned_patterns import build_pattern, encode_pattern
             learned_pattern = build_pattern(review['original_name'], title, collection_type, season, episode,
                 context_title=Path(review['current_path']).parent.name, source_title=automatic_alias)
+            logging.getLogger('mediarename.learning').debug('Aprendizaje construido: archivo=%r alias_auto=%r alias_user=%r pattern=%r', review['original_name'], automatic_alias, save_alias, learned_pattern)
             if learned_pattern:
                 db.execute("""INSERT INTO learned_rules(scope,collection_id,rule_type,rule_value)
                     VALUES('global',NULL,'filename_pattern',?)""",
                     (encode_pattern(learned_pattern),))
+                logging.getLogger('mediarename.learning').info('Patrón filename_pattern guardado en SQLite para colección=%r', title)
+            else:
+                logging.getLogger('mediarename.learning').warning('No se pudo construir patrón de aprendizaje para archivo=%r title=%r type=%s season=%r episode=%s', review['original_name'], title, collection_type, season, episode)
 
 
     def dismiss_review(self, review_id: int, reason: str = 'Descartado por el usuario') -> bool:
