@@ -739,7 +739,7 @@ class MainWindow(QMainWindow):
     def _finished(self): self.worker=None
     def _open_review(self):
         ReviewDialog(self.database,self).exec_()
-        self.review_btn.setEnabled(bool(self.database.list_pending_reviews()))
+        self._refresh_data()
     def _prefs(self): PreferencesDialog(self.database,self).exec_()
     def _open_learned_patterns(self): LearnedPatternsDialog(self.database,self).exec_()
     def _guide(self):
