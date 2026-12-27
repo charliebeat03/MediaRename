@@ -178,6 +178,7 @@ def test_provider_pattern_survives_confirmation_and_database_reopen(tmp_path):
     result = model.identify_from_learned_pattern(
         "#deeeemonssslayerrrssss-09 Sub Español Online gratis — JkAnime.mkv",
         parent_name="Demon Slayer",
+        parent_name="Demon Slayer",
     )
     assert result is not None
     assert (result["title"], result["season"], result["episode"]) == ("Demon Slayer", 1, 9)
