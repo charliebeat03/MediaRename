@@ -67,11 +67,10 @@ def build_pattern(filename: str, title: str, collection_type: str,
     if not numeric_values or len(numeric_values) > 4:
         return None
     title_in_filename = not remaining_title
-    if remaining_title and _fold(context_title or "") != _fold(title):
-        return None
-    if remaining_title and source_title and context_title and _fold(context_title) == _fold(title):
-        # Alias de proveedor deformado, confirmado por el usuario y respaldado
-        # por el nombre de la carpeta: conservarlo para aprender estructura.
+    if remaining_title:
+        # Alias deformado solo se admite con fuente y carpeta confirmada.
+        if not source_title or not context_title or _fold(context_title) != _fold(title):
+            return None
 
     episode_positions = [i for i, value in enumerate(numeric_values) if value == episode]
     season_positions = ([i for i, value in enumerate(numeric_values) if value == season]
