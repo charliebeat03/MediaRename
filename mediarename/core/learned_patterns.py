@@ -75,12 +75,16 @@ def build_pattern(filename: str, title: str, collection_type: str,
                         if season is not None else [])
     if not episode_positions:
         return None
-    # Si temporada y episodio tienen el mismo valor, solo se acepta cuando
-    # existe una única asignación inequívoca por orden y tipo.
-    if season is not None and season == episode:
-        return None
+    # Si la temporada no aparece en el nombre, se conserva como valor fijo
+    # confirmado por el usuario. Si aparece, debe ser inequívoca.
     if len(episode_positions) != 1:
         return None
+    episode_index = episode_positions[0]
+    season_index = None
+    if season is not None and season_positions:
+        if len(season_positions) != 1 or season_positions[0] == episode_index:
+            return None
+        season_index = season_positions[0]
     episode_index = episode_positions[0]
     season_index = None
     if season is not None:
@@ -147,7 +151,7 @@ def apply_pattern(filename: str, patterns: list[dict], parent_name: str | None =
     numbers = candidates[0][1]
     try:
         episode = numbers[int(episode_index)]
-        season = numbers[int(season_index)] if season_index is not None else None
+        season = numbers[int(season_index)] if season_index is not None else item.get("season")
     except (IndexError, TypeError, ValueError):
         return None
     if episode < 1 or (season is not None and season < 0):
