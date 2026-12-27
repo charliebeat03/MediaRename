@@ -1,5 +1,5 @@
 from __future__ import annotations
-import json, threading, logging, math, hashlib
+import json, threading, logging, math, hashlib, re
 from pathlib import Path
 from PyQt5.QtCore import QThread, pyqtSignal, Qt, QTimer, QRectF, QUrl
 from PyQt5.QtGui import QIcon, QPixmap, QPainter, QColor, QFont, QLinearGradient, QPainterPath, QPen, QBrush
@@ -129,6 +129,43 @@ class WaveProgressBar(QWidget):
 
 
 
+def _requires_contextual_identification(item, parent_name, aliases):
+    """Indica si el contexto de carpeta puede cambiar el resultado preliminar.
+
+    Evita ejecutar dos veces el parser completo para archivos cuyo título y
+    patrón ya son suficientes, pero conserva la segunda pasada cuando el
+    padre puede confirmar una novela canónica, aportar temporada o revelar
+    una contradicción.
+    """
+    if not item.title:
+        return True
+    if item.pattern == "catalog_trailing_number":
+        # La temporada puede venir del nombre de la carpeta (p. ej. Serie T2).
+        return True
+    if item.pattern == "anime_provider_episode":
+        # El parser de proveedor retorna antes de aplicar contexto de carpeta.
+        return False
+
+    folder_title = re.sub(
+        r"(?i)\\b(?:temporada|season|t)\\s*\\d{1,2}\\b",
+        " ",
+        str(parent_name or ""),
+    )
+    folder_title = re.sub(r"\\s{2,}", " ", folder_title).strip(" -_")
+    folder_key = normalize_collection_name(folder_title)
+    if not folder_key or folder_key in {
+        "downloads", "download", "videos", "video", "peliculas", "movies", "media"
+    }:
+        return False
+
+    folder_alias = aliases.get(folder_key) if aliases else None
+    if isinstance(folder_alias, tuple):
+        folder_title = folder_alias[0]
+    elif isinstance(folder_alias, str):
+        folder_title = folder_alias
+    return normalize_collection_name(item.title) != normalize_collection_name(folder_title)
+
+
 class OrganizeWorker(QThread):
     progress = pyqtSignal(int, str); completed = pyqtSignal(object); failed = pyqtSignal(str); cancelled = pyqtSignal()
     def __init__(self, database, source, destination):
@@ -165,6 +202,7 @@ class OrganizeWorker(QThread):
             alias_signature=hashlib.sha256(model_payload.encode('utf-8')).hexdigest()
             cached_titles=self.db.get_cached_scan_titles()
             preliminary_parent_titles={}
+            preliminary_identifications={}
             for index, video in enumerate(result.videos, 1):
                 if self.cancel_event.is_set(): raise ScanCancelled()
                 parent=str(Path(video.full_path).parent)
@@ -177,7 +215,12 @@ class OrganizeWorker(QThread):
                     and cached['title_candidate']
                     and cached['identification_status'] in {'auto_candidate','confirmed'}
                 )
-                title = cached['title_candidate'] if reusable else identify(video.full_path, aliases=aliases).title
+                if reusable:
+                    title = cached['title_candidate']
+                else:
+                    preliminary = identify(video.full_path, aliases=aliases)
+                    preliminary_identifications[video.full_path] = preliminary
+                    title = preliminary.title
                 if title:
                     preliminary_parent_titles.setdefault(parent,set()).add(title)
                 if index % 1000 == 0:
@@ -210,7 +253,9 @@ class OrganizeWorker(QThread):
             for i,v in enumerate(pending,1):
                 if self.cancel_event.is_set(): raise ScanCancelled()
                 parent_name,siblings=parent_contexts[str(Path(v.full_path).parent)]
-                item = identify(v.full_path,parent_name=parent_name,sibling_titles=siblings,aliases=aliases)
+                item = preliminary_identifications.get(v.full_path)
+                if item is None or _requires_contextual_identification(item, parent_name, aliases):
+                    item = identify(v.full_path,parent_name=parent_name,sibling_titles=siblings,aliases=aliases)
                 # El modelo se consulta aunque el parser no encuentre episodio:
                 # puede proponer el título para revisión, pero nunca inventa temporada
                 # ni capítulo ni autoriza movimientos.
