@@ -125,24 +125,25 @@ def extract_title_candidate(filename: str) -> str:
 def identify(path: str, *, parent_name: str | None = None, sibling_titles: tuple[str, ...] = (),
              aliases: dict[str, str | tuple[str, str]] | None = None) -> Identification:
     path_obj = PureWindowsPath(path) if '\\' in path else Path(path)
+    provider_source = _effective_stem(path_obj)
     name = NOISE.sub(lambda match: ' ' * len(match.group()), _strip_provider_tail(_effective_stem(path_obj))).rstrip()
     name = re.sub(r'^\s*#+\s*', '', name)
 
     # Proveedor anime: reconoce el episodio aunque el título no esté en el catálogo.
     # El título queda en revisión si no se ha confirmado temporada; no se inventan datos.
     provider_pattern = r'(?i)(?:^|[\s._-])(?:sub\s*espa[nñ]ol|espa[nñ]ol|latino|online\s*gratis|jkanime)(?:$|[\s._-])'
-    provider_episode = re.search(provider_pattern, name)
+    provider_episode = re.search(provider_pattern, provider_source)
     if provider_episode:
         # Solo acepta números junto al título antes del marcador o después
         # del marcador del proveedor. Evita tomar años/calidad al azar.
         marker = r'(?:sub\s*espa[nñ]ol|espa[nñ]ol|latino|online\s*gratis|jkanime)'
         before_marker = re.search(
             rf'(?i)(?:^|[-_.\s])(?P<episode>0*\d{{1,4}})[-_.\s]*(?={marker})',
-            name,
+            provider_source,
         )
         after_marker = re.search(
             rf'(?i){marker}[-_.\s]+(?P<episode>0*\d{{1,4}})(?=[-_.\s]|$)',
-            name,
+            provider_source,
         )
         episode_match = before_marker or after_marker
         if episode_match:
