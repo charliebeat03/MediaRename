@@ -1,12 +1,13 @@
 from __future__ import annotations
 import json, threading, logging, math
 from pathlib import Path
-from PyQt5.QtCore import QThread, pyqtSignal, Qt, QTimer, QRectF
+from PyQt5.QtCore import QThread, pyqtSignal, Qt, QTimer, QRectF, QUrl
 from PyQt5.QtGui import QIcon, QPixmap, QPainter, QColor, QFont, QLinearGradient, QPainterPath, QPen, QBrush
 from PyQt5.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QScrollArea, QFrame,
     QPushButton, QFileDialog, QTableWidget, QTableWidgetItem, QHeaderView, QMessageBox,
     QGroupBox, QAbstractItemView, QDialog, QFormLayout, QDialogButtonBox, QTextBrowser,
     QSizePolicy, QSystemTrayIcon, QMenu, QAction)
+from PyQt5.QtGui import QDesktopServices
 from mediarename.core.scanner import VideoScanner, ScanCancelled
 from mediarename.core.identification import identify, normalize_collection_name
 from mediarename.core.organizer import Organizer, MoveCancelled
@@ -14,6 +15,7 @@ from mediarename.data.database import Database, DatabaseCancelled
 from mediarename.ui.review_dialog import ReviewDialog
 from mediarename.ui.dialog_layout import fit_dialog_to_screen
 from mediarename.core.title_model import OptionalTitleModel
+from mediarename.core.diagnostics import configure_diagnostics
 from mediarename import __version__
 
 
@@ -216,8 +218,14 @@ class OrganizeWorker(QThread):
                             confidence=min(85, max(70, int(suggestion['score'] * 100))),
                             status='review', reasons=item.reasons + (
                                 f"Candidato sugerido por aprendizaje local ({suggestion['score']:.2f}, margen {suggestion['margin']:.2f}); requiere confirmación manual.",))
+                logging.getLogger('mediarename.scan').debug(
+                    'FILE [%s/%s] path=%r title=%r type=%s season=%r episode=%r pattern=%r confidence=%s status=%s reasons=%r suggestion=%r learned=%r',
+                    i, len(pending), v.full_path, item.title, item.collection_type, item.season,
+                    item.episode, item.pattern, item.confidence, item.status, item.reasons,
+                    suggestion, learned)
                 identified.append(item)
                 if i%500==0: self.progress.emit(30+int(20*i/total),f'Identificando… {i:,}/{len(pending):,}')
+            logging.getLogger('mediarename.scan').info('Identificación terminada: job=%s total=%s candidatos=%s revisión=%s', job, len(identified), sum(x.status=='auto_candidate' for x in identified), sum(x.status=='review' for x in identified))
             self.db.save_identifications(job,identified,self.cancel_event)
             cached=self.db.load_identifications(job)
             ids=[cached[v.full_path] for v in result.videos if v.full_path in cached]
@@ -511,7 +519,7 @@ class MissingDialog(QDialog):
 
 class MainWindow(QMainWindow):
     def __init__(self,database:Database):
-        super().__init__(); self.database=database; self.worker=None; self.setWindowTitle('MediaRename | Organizador de series y novelas')
+        super().__init__(); self.database=database; self.log_path=configure_diagnostics(database.path); self.worker=None; self.setWindowTitle('MediaRename | Organizador de series y novelas')
         pix=QPixmap(64,64); pix.fill(Qt.transparent); painter=QPainter(pix); painter.setRenderHint(QPainter.Antialiasing)
         painter.setBrush(QColor('#536DFE')); painter.setPen(Qt.NoPen); painter.drawRoundedRect(2,2,60,60,15,15)
         painter.setPen(QColor('white')); painter.setFont(QFont('Segoe UI',27,QFont.Bold)); painter.drawText(pix.rect(),Qt.AlignCenter,'M'); painter.end(); self.app_icon=QIcon(pix); self.setWindowIcon(self.app_icon)
@@ -521,7 +529,7 @@ class MainWindow(QMainWindow):
         head=QHBoxLayout(); brand=QVBoxLayout(); title=QLabel('MediaRename'); title.setObjectName('title'); sub=QLabel('Ordena tus series y novelas sin complicaciones.'); sub.setObjectName('subtitle'); brand.addWidget(title); brand.addWidget(sub); head.addLayout(brand); head.addStretch()
         self.review_btn=QPushButton('Revisar pendientes'); self.review_btn.setEnabled(False); self.review_btn.clicked.connect(self._open_review)
         learning=QPushButton('Aprendizaje'); learning.clicked.connect(self._open_learned_patterns)
-        prefs=QPushButton('Preferencias'); prefs.clicked.connect(self._prefs); guide=QPushButton('Guía rápida'); guide.clicked.connect(self._guide); head.addWidget(self.review_btn); head.addWidget(learning); head.addWidget(prefs); head.addWidget(guide); root.addLayout(head)
+        prefs=QPushButton('Preferencias'); prefs.clicked.connect(self._prefs); guide=QPushButton('Guía rápida'); guide.clicked.connect(self._guide); log_btn=QPushButton('Registro técnico'); log_btn.setToolTip('Abre el registro detallado de reconocimiento, revisión y errores.'); log_btn.clicked.connect(self._open_log); head.addWidget(self.review_btn); head.addWidget(learning); head.addWidget(log_btn); head.addWidget(prefs); head.addWidget(guide); root.addLayout(head)
         paths=QGroupBox('1. Elige las carpetas'); pl=QVBoxLayout(paths); self.input_edit=QLineEdit(); self.input_edit.setPlaceholderText('Carpeta donde están tus vídeos')
         self.dest_edit=QLineEdit(); self.dest_edit.setPlaceholderText('Opcional: déjalo vacío para guardar en la misma carpeta')
         pl.addLayout(self._pathrow('Mis vídeos',self.input_edit,self._input)); pl.addLayout(self._pathrow('Guardar en',self.dest_edit,self._destination))
@@ -536,6 +544,14 @@ class MainWindow(QMainWindow):
         self.table.horizontalHeader().setMinimumSectionSize(115); self.table.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel); self.table.setSelectionBehavior(QAbstractItemView.SelectRows); self.table.setEditTriggers(QAbstractItemView.NoEditTriggers); self.table.setAlternatingRowColors(True); self.table.verticalHeader().setVisible(False); self.table.setMinimumHeight(135); gl.addWidget(self.table); root.addWidget(group,1)
         foot=QLabel(f'MediaRename v{__version__} · Protección activa: no sobrescribe archivos. Los vídeos no identificados como serie o novela permanecen intactos.'); foot.setObjectName('footer'); root.addWidget(foot)
         central=QWidget(); central.setLayout(root); self.setCentralWidget(central)
+    def _open_log(self):
+        logging.getLogger('mediarename.ui').info('El usuario abrió el registro técnico desde la interfaz.')
+        try:
+            self.log_path.touch(exist_ok=True)
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.log_path)))
+        except Exception:
+            logging.exception('No se pudo abrir el registro técnico')
+            QMessageBox.information(self, 'Registro técnico', f'El registro está guardado en:\\n{self.log_path}')
     def _pathrow(self,label,edit,callback):
         row=QHBoxLayout(); caption=QLabel(label); caption.setMinimumWidth(78); caption.setMaximumWidth(100); caption.setSizePolicy(QSizePolicy.Preferred,QSizePolicy.Preferred); btn=QPushButton('Elegir carpeta'); btn.clicked.connect(callback); row.addWidget(caption); row.addWidget(edit,1); row.addWidget(btn); return row
     def _setup_tray(self):
