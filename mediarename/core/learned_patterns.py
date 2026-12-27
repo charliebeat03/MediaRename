@@ -43,7 +43,12 @@ def build_pattern(filename: str, title: str, collection_type: str,
     # La forma del nombre que llega del proveedor puede ser distinta al título
     # canónico (fansub, arco, letras repetidas). Retiramos esa forma al crear
     # y aplicar la huella aprendida.
-    pattern_title = source_title or title
+    canonical_words = [word for word in re.findall(r"[^W\d_]+", _fold(title), re.UNICODE) if word]
+    source_words = [word for word in re.findall(r"[^W\d_]+", _fold(source_title or ""), re.UNICODE) if word]
+    source_contains_canonical = bool(canonical_words) and all(word in source_words for word in canonical_words)
+    # Los sufijos estructurales (Q2, Capítulo, Volumen...) no son alias
+    # deformados: se conserva el título canónico y esos tokens forman la huella.
+    pattern_title = source_title if source_title and not source_contains_canonical else title
     title_words = [word for word in re.findall(r"[^\W\d_]+", _fold(pattern_title), re.UNICODE)
                    if word]
     remaining_title = list(title_words)
