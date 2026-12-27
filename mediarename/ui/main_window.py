@@ -156,31 +156,34 @@ class OrganizeWorker(QThread):
             # confirmados por el usuario tienen prioridad, salvo correcciones
             # explícitas de errores conocidos como "Ao Ashi Season".
             aliases = title_model.alias_details()
-            preliminary={}
+            preliminary_titles={}
             for index, video in enumerate(result.videos, 1):
                 if self.cancel_event.is_set(): raise ScanCancelled()
-                preliminary[video.full_path] = identify(video.full_path, aliases=aliases)
+                preliminary_titles[video.full_path] = identify(video.full_path, aliases=aliases).title
                 if index % 1000 == 0:
                     self.progress.emit(30, f'Preparando contexto… {index:,}/{len(result.videos):,}')
             by_parent={}
             for video in result.videos:
                 by_parent.setdefault(str(Path(video.full_path).parent), []).append(video.full_path)
-            sibling_titles = {parent: tuple(preliminary[path].title for path in paths if preliminary[path].title)
+sibling_titles = {parent: tuple(sorted({preliminary_titles[path] for path in paths if preliminary_titles[path]}, key=str.casefold))
                               for parent, paths in by_parent.items()}
-            contexts={}; signatures={}
-            for index, video in enumerate(result.videos, 1):
-                if self.cancel_event.is_set(): raise ScanCancelled()
-                parent=str(Path(video.full_path).parent)
-                parent_name=Path(parent).name if Path(parent)!=src else None
-                contexts[video.full_path]=(parent_name,sibling_titles[parent])
-                signatures[video.full_path]=json.dumps({'parent':parent_name,'siblings':sorted(sibling_titles[parent],key=str.casefold),
-                    'aliases':sorted(aliases.items())},ensure_ascii=False,sort_keys=True,separators=(',',':'))
-                if index % 1000 == 0:
-                    self.progress.emit(30, f'Preparando contexto… {index:,}/{len(result.videos):,}')
+            # Firmas compactas compartidas por carpeta. Evita serializar la lista
+            # completa de hermanos y todos los alias una vez por cada archivo.
+            alias_payload=json.dumps(sorted(aliases.items()),ensure_ascii=False,separators=(',',':'))
+            alias_signature=hashlib.sha256(alias_payload.encode('utf-8')).hexdigest()
+            parent_contexts={}; parent_signatures={}
+            for parent, paths in by_parent.items():
+                parent_path=Path(parent)
+                parent_name=parent_path.name if parent_path!=src else None
+                siblings=sibling_titles[parent]
+                parent_contexts[parent]=(parent_name,siblings)
+                context_payload=json.dumps([parent_name,siblings,alias_signature],ensure_ascii=False,separators=(',',':'))
+                parent_signatures[parent]=hashlib.sha256(context_payload.encode('utf-8')).hexdigest()
+            signatures={video.full_path:parent_signatures[str(Path(video.full_path).parent)] for video in result.videos}
             pending=self.db.store_scan(job,result.videos,result.warnings,signatures,self.cancel_event); identified=[]; total=max(1,len(pending))
             for i,v in enumerate(pending,1):
                 if self.cancel_event.is_set(): raise ScanCancelled()
-                parent_name,siblings=contexts[v.full_path]
+                parent_name,siblings=parent_contexts[str(Path(v.full_path).parent)]
                 item = identify(v.full_path,parent_name=parent_name,sibling_titles=siblings,aliases=aliases)
                 # El modelo se consulta aunque el parser no encuentre episodio:
                 # puede proponer el título para revisión, pero nunca inventa temporada
@@ -548,52 +551,6 @@ class MainWindow(QMainWindow):
         foot=QLabel(f'MediaRename v{__version__} · Protección activa: no sobrescribe archivos. Los vídeos no identificados como serie o novela permanecen intactos.'); foot.setObjectName('footer'); root.addWidget(foot)
         central=QWidget(); central.setLayout(root); self.setCentralWidget(central)
     def _refresh_data(self):
-        """Consulta SQLite y disco otra vez, sin conservar el resultado viejo en memoria."""
-        try:
-            pending = self.database.list_pending_reviews()
-            rows = self.database.get_latest_scan_candidates()
-            self.review_btn.setEnabled(bool(pending))
-            self.table.setRowCount(min(500, len(rows)))
-            for index, row in enumerate(rows[:500]):
-                title = row.get('title_candidate') or 'Sin identificar'
-                season, episode = row.get('season_number'), row.get('episode_number')
-                meta = (f'T{season} · Cap. {episode}' if season is not None and episode is not None
-                        else f'Cap. {episode}' if episode is not None else '—')
-                status = 'Revisar' if row.get('pending_review') or row.get('identification_status') == 'review' else 'Procesado'
-                values = (row.get('original_name') or Path(row['current_path']).name, title, meta, status)
-                for column, value in enumerate(values):
-                    cell = QTableWidgetItem(str(value))
-                    cell.setToolTip(row.get('current_path', ''))
-                    self.table.setItem(index, column, cell)
-            logging.getLogger('mediarename.ui').info('Actualización manual de interfaz: pendientes=%s resultados=%s', len(pending), len(rows))
-            self.status.setText(f'Datos actualizados: {len(rows):,} archivos en el último escaneo; {len(pending):,} pendientes.')
-        except Exception as exc:
-            logging.exception('Falló la actualización manual de la interfaz')
-            QMessageBox.warning(self, 'No se pudieron actualizar los datos', f'{exc}\\n\\nConsulta el registro técnico.')
-
-    def _install_button_feedback(self, button):
-        """Microanimación visual al pulsar: breve elevación y pulso de color."""
-        from PyQt5.QtCore import QEasingCurve
-        from PyQt5.QtCore import QPropertyAnimation
-        from PyQt5.QtWidgets import QGraphicsOpacityEffect
-        effect = QGraphicsOpacityEffect(button)
-        effect.setOpacity(1.0)
-        button.setGraphicsEffect(effect)
-        animation = QPropertyAnimation(effect, b"opacity", button)
-        animation.setDuration(120)
-        animation.setEasingCurve(QEasingCurve.OutCubic)
-        button._press_animation = animation
-        original_press = button.mousePressEvent
-        def animated_press(event):
-            animation.stop()
-            animation.setStartValue(1.0)
-            animation.setKeyValueAt(0.45, 0.72)
-            animation.setEndValue(1.0)
-            animation.start()
-            original_press(event)
-        button.mousePressEvent = animated_press
-
-    def _refresh_data(self):
         """Consulta de nuevo SQLite y el disco; no reutiliza listas de UI anteriores."""
         try:
             source_root = self.input_edit.text().strip() or None
@@ -606,7 +563,7 @@ class MainWindow(QMainWindow):
                 season, episode = row.get('season_number'), row.get('episode_number')
                 meta = (f'T{season} · Cap. {episode}' if season is not None and episode is not None
                         else f'Cap. {episode}' if episode is not None else '—')
-                status = 'Revisar' if row.get('pending_review') or row.get('status') == 'review' else 'Procesado'
+                status = 'Revisar' if row.get('pending_review') or row.get('identification_status') == 'review' else 'Procesado'
                 for column, value in enumerate((row.get('original_name') or Path(row['current_path']).name, title, meta, status)):
                     cell = QTableWidgetItem(str(value))
                     cell.setToolTip(row.get('current_path', ''))
