@@ -25,7 +25,15 @@ def configure_diagnostics(database_path: str | Path) -> Path:
             "%(asctime)s | %(levelname)-8s | %(name)s | %(threadName)s | %(message)s"
         ))
         logger.addHandler(handler)
-    logging.getLogger().setLevel(logging.INFO)
+    root = logging.getLogger()
+    root.setLevel(logging.INFO)
+    if not any(getattr(handler, "baseFilename", None) == str(logfile.resolve()) for handler in root.handlers):
+        root_handler = RotatingFileHandler(logfile, maxBytes=5 * 1024 * 1024, backupCount=4, encoding="utf-8")
+        root_handler.setLevel(logging.INFO)
+        root_handler.setFormatter(logging.Formatter(
+            "%(asctime)s | %(levelname)-8s | %(name)s | %(threadName)s | %(message)s"
+        ))
+        root.addHandler(root_handler)
     logging.getLogger("mediarename").info("Diagnóstico iniciado. Log=%s", logfile)
     return logfile
 
