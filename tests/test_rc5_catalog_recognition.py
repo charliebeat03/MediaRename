@@ -271,3 +271,14 @@ def test_unknown_jkanime_title_gets_episode_and_series_type_without_guessing_sea
     assert item.episode == 12
     assert item.status == "review"
     assert "temporada" not in " ".join(item.reasons).casefold()
+
+
+def test_unknown_jkanime_provider_title_detects_episode_but_stays_in_review(tmp_path):
+    from mediarename.core.identification import identify
+    path = tmp_path / "#UnknownAnimeTitle-12 Sub Español Online gratis — JkAnime.mkv"
+    result = identify(str(path))
+    assert result.episode == 12
+    assert result.season is None
+    assert result.collection_type == "series"
+    assert result.status == "review"
+    assert result.pattern == "anime_provider_episode"
