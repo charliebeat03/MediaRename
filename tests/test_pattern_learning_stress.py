@@ -136,9 +136,9 @@ def test_manual_review_learning_survives_next_scan_and_organizes(tmp_path):
 
  
 def test_seeded_novel_is_identified_and_physically_organized_end_to_end(tmp_path):
-    from mediarename.core.models import VideoFile
-    from mediarename.core.organizer import Organizer
     from mediarename.core.title_model import OptionalTitleModel
+    from mediarename.ui.main_window import OrganizeWorker
+    from mediarename.core.organizer import Organizer
 
     source = tmp_path / "entrada"
     destination = tmp_path / "biblioteca"
@@ -147,29 +147,33 @@ def test_seeded_novel_is_identified_and_physically_organized_end_to_end(tmp_path
     filename = "El Valle de Los Lobos Capítulo 0599.mp4"
     path = source / filename
     path.write_bytes(b"novel-chapter-fixture")
-    stat = path.stat()
-    video = VideoFile(str(path), filename, ".mp4", stat.st_size, str(stat.st_mtime_ns))
     db = Database(tmp_path / "novelas-e2e.sqlite")
-    job = db.start_scan(str(source), str(destination))
-    db.store_scan(job, [video], [])
-    item = identify(str(path), aliases=OptionalTitleModel(db).alias_details())
-    assert (item.title, item.collection_type, item.season, item.episode, item.status) == (
+
+    identified = identify(str(path), aliases=OptionalTitleModel(db).alias_details())
+    assert (identified.title, identified.collection_type, identified.season,
+            identified.episode, identified.status) == (
         "El Valle de Los Lobos", "novel", None, 599, "auto_candidate"
     )
-    db.save_identifications(job, [item])
-    db.finish_scan(job, 1, "completed")
-    organizer = Organizer(db)
-    plan = organizer.build_plan(job)
-    assert len(plan) == 1, db.get_organizer_candidates(job)
-    moved, failures = organizer.execute(plan)
-    assert moved == 1 and failures == []
+
+    results = []
+    errors = []
+    worker = OrganizeWorker(db, str(source), str(destination))
+    worker.completed.connect(results.append)
+    worker.failed.connect(errors.append)
+    worker.run()
+    assert not errors
+    assert len(results) == 1
+    assert results[0]["moved"] == 1
+    assert results[0]["pending"] == 0
+
     final = destination / "El Valle de Los Lobos" / "599-El Valle de Los Lobos.mp4"
     assert final.read_bytes() == b"novel-chapter-fixture"
     assert not path.exists()
     with db.connect() as conn:
         row = conn.execute("SELECT current_path,status FROM media_files WHERE id=1").fetchone()
     assert row["current_path"] == str(final) and row["status"] == "organized"
-    assert organizer.build_plan(job) == []
+    organizer = Organizer(db)
+    assert organizer.build_plan(results[0]["job"]) == []
     assert organizer.skipped_already_organized == 1
 
 
