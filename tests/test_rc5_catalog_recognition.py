@@ -217,3 +217,44 @@ def test_learning_refreshes_other_pending_files_in_the_same_scan(tmp_path):
         ).fetchone()["status"]
     assert tuple(result) == ("Novela Ejemplo", "novel", 9, "auto_candidate")
     assert review_status == "resolved"
+
+
+def test_learned_anime_pattern_accepts_episode_without_season_and_provider_title(tmp_path):
+    from mediarename.core.learned_patterns import build_pattern, apply_pattern
+    # El nombre real del fansub no coincide literalmente con el título canónico.
+    pattern = build_pattern(
+        "#deeeemonssslayerrrssss-08 Sub Español Online gratis — JkAnime.mkv",
+        "Demon Slayer", "series", None, 8,
+        source_title="deeeemonssslayerrrssss",
+    )
+    assert pattern is not None
+    result = apply_pattern(
+        "#deeeemonssslayerrrssss-09 Sub Español Online gratis — JkAnime.mkv",
+        [pattern],
+    )
+    assert result is not None
+    assert (result["title"], result["collection_type"], result["season"], result["episode"]) == (
+        "Demon Slayer", "series", None, 9
+    )
+
+
+def test_learning_user_pasted_full_filename_creates_clean_alias(tmp_path):
+    db = Database(tmp_path / "full-filename-alias.db")
+    source = tmp_path / "input"
+    source.mkdir()
+    job = db.start_scan(str(source), str(tmp_path / "output"))
+    filename = "deeeemonssslayerrrssss-08 Sub Español Online gratis — JkAnime.mkv"
+    with db.connect() as conn:
+        cursor = conn.execute(
+            "INSERT INTO media_files(scan_job_id,original_path,current_path,original_name,extension,file_size,modified_utc,status) VALUES(?,?,?,?,?,?,?,?)",
+            (job, str(source / filename), str(source / filename), filename, ".mkv", 1, "2026-12-27T00:00:00Z", "scanned"),
+        )
+        media_id = cursor.lastrowid
+        conn.execute("INSERT INTO identification_results(media_file_id,title_candidate,season_number,episode_number,collection_type,matched_pattern,confidence,status,reasons) VALUES(?,?,?,?,?,?,?,?,?)",
+                     (media_id, None, None, None, "unknown", None, 0, "review", "No identificado"))
+        conn.execute("INSERT INTO review_items(media_file_id,reason) VALUES(?,?)", (media_id, "No identificado"))
+    review = db.list_pending_reviews()[0]
+    db.resolve_review(review["review_id"], title="Demon Slayer", collection_type="series", season=None, episode=8, save_alias=filename)
+    aliases = OptionalTitleModel(db).alias_details()
+    from mediarename.core.identification import normalize_collection_name, extract_title_candidate
+    assert aliases[normalize_collection_name(extract_title_candidate(filename))] == ("Demon Slayer", "series")
