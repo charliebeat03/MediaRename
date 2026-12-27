@@ -195,12 +195,12 @@ def test_learned_pattern_handles_distorted_provider_alias_and_extension_noise():
     pattern = build_pattern(
         "#deeeemonssslayerrrssss-08 Sub Español Online gratis — JkAnime.mkv",
         "Demon Slayer", "series", 1, 8,
-        source_title="deeeemonssslayerrrssss",
+        context_title="Demon Slayer", source_title="deeeemonssslayerrrssss",
     )
     assert pattern is not None
     result = apply_pattern(
         "#deeeemonssslayerrrssss-09 Sub Español Online gratis — JkAnime.mkv",
-        [pattern],
+        [pattern], parent_name="Demon Slayer",
     )
     assert result is not None
     assert result["title"] == "Demon Slayer"
