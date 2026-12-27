@@ -1,5 +1,5 @@
 from __future__ import annotations
-import json, threading, logging, math
+import json, threading, logging, math, hashlib
 from pathlib import Path
 from PyQt5.QtCore import QThread, pyqtSignal, Qt, QTimer, QRectF, QUrl
 from PyQt5.QtGui import QIcon, QPixmap, QPainter, QColor, QFont, QLinearGradient, QPainterPath, QPen, QBrush
