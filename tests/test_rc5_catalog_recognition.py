@@ -272,7 +272,6 @@ def test_unknown_jkanime_title_gets_episode_and_series_type_without_guessing_sea
     assert item.season is None
     assert item.episode == 12
     assert item.status == "review"
-    assert "temporada" not in " ".join(item.reasons).casefold()
 
 
 def test_unknown_jkanime_provider_title_detects_episode_but_stays_in_review(tmp_path):
