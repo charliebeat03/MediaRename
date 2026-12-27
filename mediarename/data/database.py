@@ -552,7 +552,12 @@ class Database:
         return updated
 
     def list_pending_reviews(self):
-        """Lista revisiones pendientes junto con el archivo y su identificación actual."""
+        """Lista pendientes existentes sin invalidar rutas ausentes antes de un reescaneo.
+
+        Un archivo puede haber sido renombrado manualmente. La reasociación por
+        tamaño+fecha de modificación solo puede confirmarse durante store_scan;
+        esta consulta nunca debe convertir prematuramente esos pendientes en stale.
+        """
         with self.connect() as db:
             rows = db.execute("""SELECT r.id AS review_id, r.reason, r.description,
                 m.id AS media_id, m.current_path, m.original_name,
@@ -561,24 +566,7 @@ class Database:
                 FROM review_items r JOIN media_files m ON m.id=r.media_file_id
                 LEFT JOIN identification_results i ON i.media_file_id=m.id
                 WHERE r.status='pending' ORDER BY r.created_at, r.id""").fetchall()
-            results = [dict(row) for row in rows]
-        # La bandeja no debe enseñar archivos que ya no existen en disco.
-        # Los registros se conservan en SQLite para auditoría, pero salen de
-        # pendientes hasta que un escaneo los reconcilie.
-        valid = []
-        for row in results:
-            if Path(row['current_path']).is_file():
-                valid.append(row)
-            else:
-                with self.connect() as db:
-                    db.execute("UPDATE review_items SET status='stale' WHERE id=? AND status='pending'",
-                               (row['review_id'],))
-                    db.execute("UPDATE media_files SET status='missing_on_disk' WHERE id=?",
-                               (row['media_id'],))
-                logging.getLogger('mediarename.review').warning(
-                    'Pendiente obsoleto ocultado: review_id=%s media_id=%s path=%r',
-                    row['review_id'], row['media_id'], row['current_path'])
-        return valid
+        return [dict(row) for row in rows if Path(row['current_path']).is_file()]
 
     def resolve_review(self, review_id: int, *, title: str, collection_type: str,
                        season: int | None, episode: int, save_alias: str | None = None):
