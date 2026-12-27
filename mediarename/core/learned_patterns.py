@@ -69,6 +69,7 @@ def build_pattern(filename: str, title: str, collection_type: str,
     title_in_filename = not remaining_title
     distorted_source_title = bool(source_title and _fold(source_title) != _fold(title))
     if (remaining_title or distorted_source_title) and (not source_title or not context_title or _fold(context_title) != _fold(title)):
+        return None
 
     episode_positions = [i for i, value in enumerate(numeric_values) if value == episode]
     season_positions = ([i for i, value in enumerate(numeric_values) if value == season]
