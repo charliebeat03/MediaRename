@@ -459,6 +459,21 @@ class Database:
                            [(job_id, warning) for warning in warnings])
         return pending_identification
 
+    def get_latest_scan_candidates(self):
+        """Resultados del último escaneo consultados directamente desde SQLite."""
+        with self.connect() as db:
+            job = db.execute("SELECT id FROM scan_jobs ORDER BY id DESC LIMIT 1").fetchone()
+            if not job:
+                return []
+            rows = db.execute("""SELECT m.id AS media_id,m.current_path,m.original_name,m.status,
+                    i.title_candidate,i.season_number,i.episode_number,i.collection_type,i.confidence,
+                    i.status AS identification_status,
+                    EXISTS(SELECT 1 FROM review_items r WHERE r.media_file_id=m.id AND r.status='pending') AS pending_review
+                FROM media_files m LEFT JOIN identification_results i ON i.media_file_id=m.id
+                WHERE m.scan_job_id=? ORDER BY m.current_path COLLATE NOCASE""", (job['id'],)).fetchall()
+        # Excluir de la vista las rutas antiguas que ya no existen físicamente.
+        return [dict(row) for row in rows if Path(row['current_path']).is_file()]
+
     def load_identifications(self, job_id: int):
         from mediarename.core.models import Identification
         with self.connect() as db:
