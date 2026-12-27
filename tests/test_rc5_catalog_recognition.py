@@ -291,3 +291,13 @@ def test_unknown_anime_provider_episode_number_after_provider_tag():
     assert item.episode == 12
     assert item.season is None
     assert item.status == "review"
+
+
+def test_provider_year_and_resolution_are_not_mistaken_for_episode_numbers():
+    item = identify(
+        "/videos/Anime Desconocido 2024 Sub Español Online gratis — JkAnime 1080p.mkv",
+        aliases=_aliases(),
+    )
+    assert item.episode is None
+    assert item.season is None
+    assert item.status == "review"
