@@ -231,3 +231,11 @@ def test_distorted_provider_pattern_is_not_learned_without_collection_context():
         "Demon Slayer", "series", 1, 8,
         source_title="deeeemonssslayerrrssss",
     ) is None
+
+
+def test_distorted_provider_pattern_is_not_learned_without_collection_context():
+    assert build_pattern(
+        "#deeeemonssslayerrrssss-08 Sub Español Online gratis — JkAnime.mkv",
+        "Demon Slayer", "series", 1, 8,
+        source_title="deeeemonssslayerrrssss",
+    ) is None
