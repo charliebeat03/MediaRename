@@ -165,7 +165,7 @@ class OrganizeWorker(QThread):
             by_parent={}
             for video in result.videos:
                 by_parent.setdefault(str(Path(video.full_path).parent), []).append(video.full_path)
-sibling_titles = {parent: tuple(sorted({preliminary_titles[path] for path in paths if preliminary_titles[path]}, key=str.casefold))
+            sibling_titles = {parent: tuple(sorted({preliminary_titles[path] for path in paths if preliminary_titles[path]}, key=str.casefold))
                               for parent, paths in by_parent.items()}
             # Firmas compactas compartidas por carpeta. Evita serializar la lista
             # completa de hermanos y todos los alias una vez por cada archivo.
