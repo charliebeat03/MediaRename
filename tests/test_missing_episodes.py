@@ -6,6 +6,7 @@ def _add(db, tmp_path, title, season, episode, kind='series'):
     job = db.start_scan(str(tmp_path), str(tmp_path))
     name = f'{title} S{season:02d}E{episode:02d}.mkv' if season is not None else f'{title} Capitulo {episode:03d}.mkv'
     path = str(tmp_path / name)
+    (tmp_path / name).write_bytes(f'{kind}-{season}-{episode}'.encode('utf-8'))
     video = VideoFile(path, name, '.mkv', 100, '2026-01-01T00:00:00+00:00')
     db.store_scan(job, [video], [])
     item = Identification(path, title, season, episode, kind, 'test', 98, 'auto_candidate', ())
