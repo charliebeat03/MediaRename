@@ -85,12 +85,6 @@ def build_pattern(filename: str, title: str, collection_type: str,
         if len(season_positions) != 1 or season_positions[0] == episode_index:
             return None
         season_index = season_positions[0]
-    episode_index = episode_positions[0]
-    season_index = None
-    if season is not None:
-        if len(season_positions) != 1 or season_positions[0] == episode_index:
-            return None
-        season_index = season_positions[0]
 
     return {
         "signature": " ".join(tokens),
