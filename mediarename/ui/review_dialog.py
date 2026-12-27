@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QDialog, QFormLayout,
@@ -126,7 +128,7 @@ class ReviewDialog(QDialog):
         self.dismiss_button = QPushButton("Quitar de pendientes")
         self.dismiss_button.clicked.connect(self._dismiss)
         refresh = QPushButton("Actualizar lista")
-        refresh.clicked.connect(self.reload)
+        refresh.clicked.connect(self._refresh_and_reload)
         close = QPushButton("Cerrar")
         close.clicked.connect(self.accept)
         buttons.addWidget(self.confirm_button)
@@ -145,6 +147,14 @@ class ReviewDialog(QDialog):
             self.season_check.setChecked(False)
         self.season_check.setEnabled(is_series)
         self.season_spin.setEnabled(is_series and self.season_check.isChecked())
+
+    def _refresh_and_reload(self):
+        try:
+            changed = refresh_pending_reviews(self.database, media_id=self.rows[0]['media_id']) if self.rows else 0
+            logging.getLogger('mediarename.review').info('Actualización manual de pendientes: recalculados=%s', changed)
+        except Exception:
+            logging.exception('Falló recalcular pendientes al actualizar la bandeja')
+        self.reload()
 
     def reload(self):
         self.rows = self.database.list_pending_reviews()
