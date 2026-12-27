@@ -189,3 +189,20 @@ def test_anime_learning_persists_after_database_reopen_and_matches_next_episode(
     from mediarename.core.identification import normalize_collection_name
     aliases = model.alias_details()
     assert aliases[normalize_collection_name("deeeemonssslayerrrssss")] == ("Demon Slayer", "series")
+
+
+def test_learned_pattern_handles_distorted_provider_alias_and_extension_noise():
+    pattern = build_pattern(
+        "#deeeemonssslayerrrssss-08 Sub Español Online gratis — JkAnime.mkv",
+        "Demon Slayer", "series", 1, 8,
+        source_title="deeeemonssslayerrrssss",
+    )
+    assert pattern is not None
+    result = apply_pattern(
+        "#deeeemonssslayerrrssss-09 Sub Español Online gratis — JkAnime.mkv",
+        [pattern],
+    )
+    assert result is not None
+    assert result["title"] == "Demon Slayer"
+    assert result["season"] == 1
+    assert result["episode"] == 9
