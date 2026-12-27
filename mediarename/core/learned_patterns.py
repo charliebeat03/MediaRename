@@ -130,7 +130,10 @@ def apply_pattern(filename: str, patterns: list[dict], parent_name: str | None =
                 signature_tokens.append(folded)
         signature = " ".join(signature_tokens)
         if remaining_title and _fold(parent_name or "") != _fold(item.get("title", "")):
-            continue
+            # Pattern learned from a distorted provider/fansub alias. Restrict
+            # to the confirmed collection folder to prevent cross-series matches.
+            if not item.get("source_title") or not parent_name or _fold(parent_name) != _fold(item.get("title", "")):
+                continue
         if item.get("signature") == signature and int(item.get("number_count", -1)) == len(numbers):
             candidates.append((item, numbers))
 
