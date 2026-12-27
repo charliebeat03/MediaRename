@@ -238,6 +238,7 @@ def test_stress_full_pipeline_10k_mixed_novels_and_series(tmp_path):
     import os
     import time
     from mediarename.core.scanner import VideoScanner
+    from mediarename.core.title_model import OptionalTitleModel
 
     count = int(os.environ.get(
         "MEDIARENAME_STRESS_COUNT",
