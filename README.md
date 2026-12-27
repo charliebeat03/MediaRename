@@ -1,6 +1,6 @@
 # MediaRename 1.0.0 RC5.0
 
-## Mejoras de RC5.1: organización y bibliotecas grandes
+## Mejoras adicionales de RC5.0: organización y bibliotecas grandes
 
 - La identificación de novelas con un marcador explícito como «Capítulo 0599» usa el alias tipado confirmado para determinar que es una novela; si la identidad y el capítulo son seguros, entra en el flujo real de organización.
 - Se añadieron pruebas de extremo a extremo que comprueban identificación, destino, nombre final, movimiento físico, actualización de SQLite y segundo escaneo sin duplicar el trabajo, tanto para novelas como para anime aprendido con temporada confirmada.
